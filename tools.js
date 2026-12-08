@@ -468,6 +468,40 @@
     return out;
   }
 
+  /* linear / radial gradient painted into a layer, used by the gradient tool */
+  function hexA(hex, a) {
+    const h = String(hex || '#ffffff').replace('#', '');
+    const v = h.length === 3 ? h.split('').map(c => c + c).join('') : h;
+    const n = parseInt(v, 16) || 0;
+    return 'rgba(' + ((n >> 16) & 255) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + a + ')';
+  }
+
+  function applyGradient(t, a, b) {
+    if (!t || !t.cv || !a || !b) return;
+    const cv = t.cv;
+    const ctx = cv.getContext('2d');
+    if (paintBase) { ctx.clearRect(0, 0, cv.width, cv.height); ctx.drawImage(paintBase, 0, 0); }
+    const len = Math.hypot(b.x - a.x, b.y - a.y);
+    if (len < 3) return;
+    const tmp = document.createElement('canvas');
+    tmp.width = cv.width; tmp.height = cv.height;
+    const tc = tmp.getContext('2d');
+    const op = (G.UI.gradOpacity == null ? 100 : G.UI.gradOpacity) / 100;
+    const g = G.UI.gradRadial
+      ? tc.createRadialGradient(a.x, a.y, 0, a.x, a.y, len)
+      : tc.createLinearGradient(a.x, a.y, b.x, b.y);
+    g.addColorStop(0, hexA(G.UI.gradA || '#ff8a3d', op));
+    g.addColorStop(1, hexA(G.UI.gradB || '#101828', op));
+    tc.fillStyle = g;
+    tc.fillRect(0, 0, tmp.width, tmp.height);
+    if (G.Core.hasSelection()) {
+      tc.globalCompositeOperation = 'destination-in';
+      tc.drawImage(G.Core.selCanvas(false), 0, 0);
+      tc.globalCompositeOperation = 'source-over';
+    }
+    ctx.drawImage(tmp, 0, 0);
+  }
+
   /* clone / heal / dodge / burn work on pixels of the active layer */
   function pixelOp(layer, p, mode) {
     const cv = G.Core.layerCanvas(layer.id);
@@ -492,9 +526,9 @@
     if (mode === 'soften' || mode === 'sharpen') {
       const img = ctx.getImageData(sx, sy, sw, sh);
       const data = img.data;
-      const blurred = boxBlur(data, sw, sh, Math.max(1, Math.round(r / 4)));
+      const blurred = boxBlur(data, sw, sh, Math.max(1, Math.round(r / 3)));
       const strength = (G.UI.strength || 30) / 100;
-      const k = mode === 'soften' ? 1.35 : 1.9;
+      const k = mode === 'soften' ? 2.6 : 3.2;
       for (let yy = 0; yy < sh; yy++) {
         for (let xx = 0; xx < sw; xx++) {
           const dx = (xx + sx) - p.x, dy = (yy + sy) - p.y;
@@ -692,6 +726,16 @@
         return;
       }
 
+      if (panel === 'gradient') {
+        const l = paintLayer(false);
+        if (!l) return;
+        drag = { mode: 'gradient', id: l.id, start: toOri(p), end: toOri(p) };
+        beginPaint(l);
+        G.Render.preview();
+        ev.preventDefault();
+        return;
+      }
+
       if (panel === 'shapes') {
         const hit = hitTest(p);
         if (hit && hit.type !== 'stroke') {
@@ -727,6 +771,13 @@
         drag.pending = false;
         strokeTo(l, drag.last || op, op);
         drag.last = op;
+        G.Render.preview();
+        ev.preventDefault();
+        return;
+      }
+      if (drag.mode === 'gradient') {
+        drag.end = toOri(p);
+        applyGradient(drag.target, drag.start, drag.end);
         G.Render.preview();
         ev.preventDefault();
         return;
@@ -769,6 +820,22 @@
           endPaint(l);
           G.Render.preview();
         }
+        drag = null;
+        return;
+      }
+      if (drag.mode === 'gradient') {
+        const l = S.layers.find(x => x.id === drag.id);
+        if (l && drag.target && drag.target.cv) {
+          const len = Math.hypot(drag.end.x - drag.start.x, drag.end.y - drag.start.y);
+          if (len < 3) {
+            G.Core.toast('اسحب على الصورة من نقطة لنقطة');
+          } else {
+            applyGradient(drag.target, drag.start, drag.end);
+            drag.bbox = { x0: 0, y0: 0, x1: drag.target.cv.width, y1: drag.target.cv.height };
+            endPaint(l);
+          }
+        }
+        G.Render.preview();
         drag = null;
         return;
       }
