@@ -175,6 +175,173 @@
     layer.addEventListener('pointerdown', (ev) => { if (ev.target === layer) ev.preventDefault(); });
   }
 
+  /* ---------------- selection ---------------- */
+  let selSnap = null, selPts = [], selMode = 'replace';
+
+  function maskCanvas() { return G.Core.selCanvas(true); }
+  function maskCopy() {
+    const m = maskCanvas();
+    const c = document.createElement('canvas');
+    c.width = m.width; c.height = m.height;
+    c.getContext('2d').drawImage(m, 0, 0);
+    return c;
+  }
+  function selBegin(mode) {
+    selMode = mode || G.UI.selMode || 'replace';
+    selSnap = maskCopy();
+    selPts = [];
+  }
+  function selCompose() {
+    const m = maskCanvas();
+    const ctx = m.getContext('2d');
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.clearRect(0, 0, m.width, m.height);
+    if (selMode !== 'replace') ctx.drawImage(selSnap, 0, 0);
+    ctx.globalCompositeOperation = selMode === 'sub' ? 'destination-out' : 'source-over';
+    ctx.fillStyle = '#fff';
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 1;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    if (G.UI.selTool === 'lasso' && selPts.length > 2) {
+      ctx.beginPath();
+      ctx.moveTo(selPts[0].x, selPts[0].y);
+      for (let i = 1; i < selPts.length; i++) ctx.lineTo(selPts[i].x, selPts[i].y);
+      ctx.closePath();
+      ctx.fill();
+    } else if (selPts.length >= 2) {
+      const a = selPts[0], b = selPts[selPts.length - 1];
+      ctx.fillRect(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.abs(b.x - a.x), Math.abs(b.y - a.y));
+    }
+    ctx.globalCompositeOperation = 'source-over';
+    G.Core.selectionActive(true);
+  }
+
+  function sampleCanvasOf() {
+    const o = oriented();
+    const cv = document.createElement('canvas');
+    cv.width = o.w; cv.height = o.h;
+    const ctx = cv.getContext('2d', { willReadFrequently: true });
+    G.Render.compositeOriented(ctx);
+    return cv;
+  }
+
+  function wandSelect(p) {
+    const src = sampleCanvasOf();
+    const W = src.width, H = src.height;
+    const x0 = Math.round(p.x), y0 = Math.round(p.y);
+    if (x0 < 0 || y0 < 0 || x0 >= W || y0 >= H) return;
+    const img = src.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, W, H).data;
+    const tol = (G.UI.tolerance == null ? 24 : G.UI.tolerance) * 1.8;
+    const i0 = (y0 * W + x0) * 4;
+    const r0 = img[i0], g0 = img[i0 + 1], b0 = img[i0 + 2], a0 = img[i0 + 3];
+    const m = maskCanvas();
+    const mctx = m.getContext('2d', { willReadFrequently: true });
+    if (selMode === 'replace') mctx.clearRect(0, 0, W, H);
+    const mi = mctx.getImageData(0, 0, W, H);
+    const md = mi.data;
+    const seen = new Uint8Array(W * H);
+    const stack = [y0 * W + x0];
+    const on = selMode !== 'sub';
+    while (stack.length) {
+      const k = stack.pop();
+      if (seen[k]) continue;
+      const i = k * 4;
+      const d = Math.abs(img[i] - r0) + Math.abs(img[i + 1] - g0) + Math.abs(img[i + 2] - b0) + Math.abs(img[i + 3] - a0);
+      if (d > tol) continue;
+      seen[k] = 1;
+      md[i + 3] = on ? 255 : 0;
+      md[i] = md[i + 1] = md[i + 2] = 255;
+      const x = k % W, y = (k - x) / W;
+      if (x > 0) stack.push(k - 1);
+      if (x < W - 1) stack.push(k + 1);
+      if (y > 0) stack.push(k - W);
+      if (y < H - 1) stack.push(k + W);
+    }
+    mctx.putImageData(mi, 0, 0);
+    G.Core.selectionActive(true);
+  }
+
+  /* draw a dab through the selection mask so paint never lands outside it */
+  function paintDab(layer, p, drawFn) {
+    const ctx = G.Core.layerCtx(layer.id);
+    if (!ctx) return;
+    const m = G.Core.hasSelection() ? G.Core.selCanvas(false) : null;
+    if (!m) { drawFn(ctx); return; }
+    const r = Math.ceil(brushWidth() / 2) + 3;
+    const x = Math.floor(p.x - r), y = Math.floor(p.y - r), d = r * 2 + 2;
+    const tmp = document.createElement('canvas');
+    tmp.width = d; tmp.height = d;
+    const tc = tmp.getContext('2d');
+    tc.save();
+    tc.translate(-x, -y);
+    drawFn(tc);
+    tc.restore();
+    tc.globalCompositeOperation = 'destination-in';
+    tc.drawImage(m, -x, -y);
+    tc.globalCompositeOperation = 'source-over';
+    ctx.drawImage(tmp, x, y);
+  }
+
+  /* one dab per step along the segment so a fast drag still paints a line */
+  function strokeTo(l, from, to) {
+    const spacing = Math.max(1, brushWidth() * 0.22);
+    const dist = Math.hypot(to.x - from.x, to.y - from.y);
+    const steps = Math.max(1, Math.min(600, Math.ceil(dist / spacing)));
+    for (let i = 1; i <= steps; i++) {
+      const p = { x: from.x + (to.x - from.x) * i / steps, y: from.y + (to.y - from.y) * i / steps };
+      if (drag.tool === 'brush' || drag.tool === 'eraser') {
+        paintDab(l, p, (c) => {
+          c.save();
+          c.globalCompositeOperation = drag.tool === 'eraser' ? 'destination-out' : 'source-over';
+          c.fillStyle = G.UI.color;
+          c.globalAlpha = G.UI.opacity == null ? 1 : G.UI.opacity;
+          stamp(c, p, { hard: true });
+          c.restore();
+        });
+      } else {
+        pixelOp(l, p, drag.tool);
+      }
+      growBBox(p, brushWidth());
+    }
+  }
+
+  T.clearSelection = function () {
+    G.Core.clearSelection();
+    if (G.UI.panel === 'select') G.Core.selCanvas(true);
+    G.Render.preview();
+  };
+  T.selectAll = function () { G.Core.selectAll(); G.Render.preview(); };
+  T.invertSelection = function () { G.Core.invertSelection(); G.Render.preview(); };
+  T.deleteSelection = function () {
+    const b = G.Core.maskBBox();
+    if (!b) { G.Core.toast('مفيش تحديد'); return; }
+    let l = G.Core.activeLayer();
+    if (!l) return;
+    if (l.kind === 'base') l = G.Core.rasterizeBase();
+    const cv = G.Core.layerCanvas(l.id);
+    const m = G.Core.selCanvas(false);
+    if (!cv || !m) return;
+    const ctx = cv.getContext('2d', { willReadFrequently: true });
+    const before = ctx.getImageData(b.x, b.y, b.w, b.h);
+    ctx.save();
+    ctx.globalCompositeOperation = 'destination-out';
+    ctx.drawImage(m, 0, 0);
+    ctx.restore();
+    const after = ctx.getImageData(b.x, b.y, b.w, b.h);
+    G.Core.push([{ layerId: l.id, x: b.x, y: b.y, before, after }]);
+    G.Render.preview();
+  };
+  T.cropToSelection = function () {
+    const b = G.Core.maskBBox();
+    if (!b) { G.Core.toast('مفيش تحديد'); return; }
+    S.crop = { x: b.x, y: b.y, w: b.w, h: b.h };
+    S.resize = null;
+    G.Core.push();
+    G.Render.preview();
+    G.Core.toast('اتقص على التحديد');
+  };
+
   /* ---------------- painting into a layer ---------------- */
   function paintLayer(destructive) {
     let l = G.Core.activeLayer();
@@ -259,6 +426,15 @@
     const sx = clamp(x, 0, cv.width), sy = clamp(y, 0, cv.height);
     const sw = Math.min(d, cv.width - sx), sh = Math.min(d, cv.height - sy);
     if (sw <= 0 || sh <= 0) return;
+    const maskCv = G.Core.hasSelection() ? G.Core.selCanvas(false) : null;
+    let maskData = null;
+    if (maskCv) {
+      const mc = document.createElement('canvas');
+      mc.width = sw; mc.height = sh;
+      const mctx = mc.getContext('2d', { willReadFrequently: true });
+      mctx.drawImage(maskCv, sx, sy, sw, sh, 0, 0, sw, sh);
+      maskData = mctx.getImageData(0, 0, sw, sh).data;
+    }
 
     if (mode === 'dodge' || mode === 'burn') {
       const img = ctx.getImageData(sx, sy, sw, sh);
@@ -271,6 +447,7 @@
           if (dist > 1) continue;
           const f = (1 - dist) * strength;
           const i = (yy * sw + xx) * 4;
+          if (maskData && maskData[i + 3] < 8) continue;
           for (let c = 0; c < 3; c++) {
             const v = data[i + c];
             data[i + c] = mode === 'dodge' ? v + (255 - v) * f : v * (1 - f);
@@ -319,6 +496,12 @@
           tc.putImageData(patch, 0, 0);
         }
       } catch (e) {}
+    }
+    if (maskCv) {
+      const tctx = tmp.getContext('2d');
+      tctx.globalCompositeOperation = 'destination-in';
+      tctx.drawImage(maskCv, x, y, d, d, 0, 0, d, d);
+      tctx.globalCompositeOperation = 'source-over';
     }
     ctx.drawImage(tmp, x, y);
   }
@@ -389,6 +572,22 @@
         return;
       }
 
+      if (panel === 'select') {
+        const op = toOri(p);
+        selBegin();
+        if (G.UI.selTool === 'wand') {
+          wandSelect(op);
+          G.Render.preview();
+          ev.preventDefault();
+          return;
+        }
+        selPts = [op];
+        drag = { mode: 'select' };
+        G.Render.preview();
+        ev.preventDefault();
+        return;
+      }
+
       if (panel === 'draw' || panel === 'retouch') {
         if (panel === 'retouch' && G.UI.pendingSource) {
           G.UI.srcPoint = toOri(p);
@@ -406,22 +605,11 @@
         if ((drag.tool === 'clone' || drag.tool === 'heal') && G.UI.srcPoint) {
           G.UI.cloneOffset = { dx: G.UI.srcPoint.x - op.x, dy: G.UI.srcPoint.y - op.y };
         }
-        const ctx = G.Core.layerCtx(l.id);
-        if (drag.tool === 'brush' || drag.tool === 'eraser') {
-          ctx.save();
-          ctx.globalCompositeOperation = drag.tool === 'eraser' ? 'destination-out' : 'source-over';
-          ctx.fillStyle = G.UI.color;
-          ctx.globalAlpha = G.UI.opacity == null ? 1 : G.UI.opacity;
-          stamp(ctx, op, { hard: true });
-          ctx.restore();
-          growBBox(op, brushWidth());
+        drag.last = { x: op.x - 0.01, y: op.y };
+        if (!G.UI.cloneOffset && (drag.tool === 'clone' || drag.tool === 'heal')) {
+          G.Core.toast('دوس "حدد المصدر" الأول وبعدين دوس على مكان المصدر');
         } else {
-          if (!G.UI.cloneOffset && (drag.tool === 'clone' || drag.tool === 'heal')) {
-            G.Core.toast('دوس "حدد المصدر" الأول وبعدين دوس على مكان المصدر');
-          } else {
-            pixelOp(l, op, drag.tool);
-            growBBox(op, brushWidth());
-          }
+          strokeTo(l, drag.last, op);
         }
         G.Render.preview();
         ev.preventDefault();
@@ -460,18 +648,17 @@
         if ((drag.tool === 'clone' || drag.tool === 'heal') && G.UI.srcPoint) {
           G.UI.cloneOffset = { dx: G.UI.srcPoint.x - op.x, dy: G.UI.srcPoint.y - op.y };
         }
-        const ctx = G.Core.layerCtx(l.id);
-        if (drag.tool === 'brush' || drag.tool === 'eraser') {
-          ctx.save();
-          ctx.globalCompositeOperation = drag.tool === 'eraser' ? 'destination-out' : 'source-over';
-          ctx.fillStyle = G.UI.color;
-          ctx.globalAlpha = G.UI.opacity == null ? 1 : G.UI.opacity;
-          stamp(ctx, op, { hard: true });
-          ctx.restore();
-        } else {
-          pixelOp(l, op, drag.tool);
-        }
-        growBBox(op, brushWidth());
+        strokeTo(l, drag.last || op, op);
+        drag.last = op;
+        G.Render.preview();
+        ev.preventDefault();
+        return;
+      }
+      if (drag.mode === 'select') {
+        const op = toOri(p);
+        const last = selPts[selPts.length - 1];
+        if (!last || Math.hypot(op.x - last.x, op.y - last.y) > 1.5) selPts.push(op);
+        selCompose();
         G.Render.preview();
         ev.preventDefault();
         return;
@@ -496,6 +683,15 @@
 
     const end = () => {
       if (!drag) return;
+      if (drag.mode === 'select') {
+        selCompose();
+        const b = G.Core.maskBBox();
+        if (!b) { G.Core.selectionActive(false); G.Core.toast('التحديد فاضي'); }
+        selSnap = null;
+        G.Render.preview();
+        drag = null;
+        return;
+      }
       if (drag.mode === 'paint') {
         const l = S.layers.find(x => x.id === drag.id);
         if (l) endPaint(l);
