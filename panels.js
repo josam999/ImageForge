@@ -507,7 +507,7 @@
       </div>
       <div class="row"><span class="lbl">حجم الفرشاة</span><input type="range" id="sl_rb" min="4" max="80" step="1" value="${UI.brush}"><b id="sl_rb_v" style="font-size:12px">${UI.brush}</b></div>
       <div class="row"><span class="lbl">القوة</span><input type="range" id="sl_st" min="5" max="100" step="1" value="${UI.strength || 30}"><b id="sl_st_v" style="font-size:12px">${UI.strength || 30}</b></div>
-      <div class="grid2" style="margin-top:6px">
+      <div class="grid2" id="rtSrcRow" style="margin-top:6px;display:${(UI.retouch === 'clone' || UI.retouch === 'heal') ? 'grid' : 'none'}">
         <button class="btn ghost" id="rtSource">${UI.srcPoint ? 'المصدر متحدد ✓' : 'حدد المصدر'}</button>
         <button class="btn ghost" id="rtReset">مسح المصدر</button>
       </div>
@@ -515,6 +515,8 @@
     html.querySelectorAll('[data-r]').forEach(b => b.onclick = () => {
       UI.retouch = b.dataset.r;
       html.querySelectorAll('[data-r]').forEach(x => x.classList.toggle('on', x === b));
+      const row = html.querySelector('#rtSrcRow');
+      if (row) row.style.display = (UI.retouch === 'clone' || UI.retouch === 'heal') ? 'grid' : 'none';
     });
     bindSlider('rb', v => { UI.brush = v; }, v => Math.round(v));
     bindSlider('st', v => { UI.strength = v; }, v => Math.round(v));
@@ -759,5 +761,33 @@
     });
   }
 
-  G.Panels = { cropPanel, straightenPanel, resizePanel, adjustPanel, detailPanel, filtersPanel, textPanel, drawPanel, shapesPanel, layersPanel, retouchPanel, zoomPanel, selectPanel, close, syncFromState, fontSizePx, applyFilter, open };
+  /* keeps the clone-source button label in sync after a source point is picked */
+  function refreshRetouch() {
+    const b = document.querySelector('#rtSource');
+    if (b) b.textContent = UI.srcPoint ? 'المصدر متحدد ✓' : 'حدد المصدر';
+  }
+
+  /* ---------------- gradient ---------------- */
+  function gradientPanel() {
+    const html = open('gradient', 'تدرّج', `
+      <div class="grid2">
+        <div class="row"><span class="lbl">لون ١</span><input type="color" id="grA" value="${UI.gradA || '#ff8a3d'}"></div>
+        <div class="row"><span class="lbl">لون ٢</span><input type="color" id="grB" value="${UI.gradB || '#101828'}"></div>
+      </div>
+      <div class="row"><span class="lbl">الشفافية</span><input type="range" id="sl_go" min="10" max="100" step="1" value="${UI.gradOpacity || 100}"><b id="sl_go_v" style="font-size:12px">${UI.gradOpacity || 100}</b></div>
+      <div class="grid2">
+        <button class="ctl ${UI.gradRadial ? '' : 'on'}" data-g="linear">خطي</button>
+        <button class="ctl ${UI.gradRadial ? 'on' : ''}" data-g="radial">دايري</button>
+      </div>
+      <p class="hint">اسحب على الصورة من النقطة اللي تحب التدرّج يبدأ منها للنقطة اللي يخلص عندها. التدرّج بيروح على طبقة جديدة فوق الصورة، فتقدر تخفيه أو تمسحه من لوحة الطبقات، ولو فيه تحديد بيتقيد بيه.</p>`);
+    html.querySelector('#grA').oninput = e => UI.gradA = e.target.value;
+    html.querySelector('#grB').oninput = e => UI.gradB = e.target.value;
+    bindSlider('go', v => { UI.gradOpacity = v; }, v => Math.round(v));
+    html.querySelectorAll('[data-g]').forEach(b => b.onclick = () => {
+      UI.gradRadial = b.dataset.g === 'radial';
+      html.querySelectorAll('[data-g]').forEach(x => x.classList.toggle('on', x === b));
+    });
+  }
+
+  G.Panels = { cropPanel, straightenPanel, resizePanel, adjustPanel, detailPanel, filtersPanel, textPanel, drawPanel, shapesPanel, layersPanel, retouchPanel, zoomPanel, selectPanel, gradientPanel, refreshRetouch, close, syncFromState, fontSizePx, applyFilter, open };
 })(window);
