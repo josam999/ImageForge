@@ -170,6 +170,12 @@
     const a = S.adj;
     const lv = levelsOf(a);
     const html = open('adjust', 'تعديل الألوان', `
+      <p class="hint">منحنيات (Curves) — دوس على الخط تضيف نقطة، اسحبها تظبط، ودوس مرتين تشيلها</p>
+      <div class="curve-wrap" id="curveWrap"></div>
+      <p class="hint" style="margin-top:10px">مستويات (Levels)</p>
+      ${slider('أسود', 'lvblack', 0, 254, 1, lv.black)}
+      ${slider('أبيض', 'lvwhite', 1, 255, 1, lv.white)}
+      ${slider('جاما', 'lvgamma', 10, 300, 1, Math.round(lv.gamma * 100), null, v => (v / 100).toFixed(2))}
       ${slider('سطوع', 'brightness', 30, 180, 1, a.brightness)}
       ${slider('تباين', 'contrast', 30, 200, 1, a.contrast)}
       ${slider('تعريض', 'exposure', -100, 100, 1, a.exposure)}
@@ -177,12 +183,6 @@
       ${slider('حرارة', 'temperature', -100, 100, 1, a.temperature)}
       ${slider('تدرّج لوني', 'hue', -180, 180, 1, a.hue)}
       ${slider('تظليل الأطراف', 'vignette', 0, 100, 1, a.vignette)}
-      <p class="hint" style="margin-top:6px">مستويات (Levels)</p>
-      ${slider('أسود', 'lvblack', 0, 254, 1, lv.black)}
-      ${slider('أبيض', 'lvwhite', 1, 255, 1, lv.white)}
-      ${slider('جاما', 'lvgamma', 10, 300, 1, Math.round(lv.gamma * 100), null, v => (v / 100).toFixed(2))}
-      <p class="hint" style="margin-top:6px">منحنيات (Curves) — دوس على الخط تضيف نقطة، اسحبها تظبط، ودوس مرتين تشيلها</p>
-      <div class="curve-wrap" id="curveWrap"></div>
       <div class="grid2" style="margin-top:10px">
         <button class="btn ghost" id="adjReset">تصفير</button>
         <button class="btn" id="adjSaveFilter">احفظ كفلتر</button>
@@ -291,7 +291,7 @@
         pts.push([p.x, p.y]);
         pts.sort((u, v) => u[0] - v[0]);
         act = pts.findIndex(q => q[0] === p.x && q[1] === p.y);
-        draw();
+        draw(); G.Render.preview();
       }
       cv.setPointerCapture(ev.pointerId);
       ev.preventDefault();
@@ -573,8 +573,8 @@
         <button class="btn ghost" id="lyDel">امسح الطبقة</button>
       </div>
       <div class="grid2" style="margin-top:6px">
-        <button class="btn ghost" id="lyMask">قناع من التحديد</button>
-        <button class="btn ghost" id="lyMaskOff">إخفاء/إظهار القناع</button>
+        <button class="btn ghost" id="lyMask">قناع التحديد</button>
+        <button class="btn ghost" id="lyMaskOff">إظهار/إخفاء</button>
       </div>
       <div class="grid2" style="margin-top:6px">
         <button class="btn ghost" id="lyMaskPaint">ارسم على القناع</button>
