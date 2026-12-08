@@ -190,7 +190,10 @@ input[type=color]::-webkit-color-swatch{border:2px solid var(--line);border-radi
   background:linear-gradient(to top,rgba(0,0,0,.75),transparent);display:flex;flex-direction:column;gap:10px}
 .cam-chips{display:flex;gap:8px;overflow-x:auto;padding:4px 0;scrollbar-width:none}
 .cam-chips::-webkit-scrollbar{display:none}
-.cam-row{display:flex;align-items:center;justify-content:space-between;padding:0 6px}
+.cam-row{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:0 6px;gap:8px}
+.cam-row #camEdit{justify-self:end}
+.cam-row #camImport{justify-self:start}
+.cam-row #camShutter{justify-self:center}
 #camShutter{
   width:70px;height:70px;border-radius:50%;background:rgba(255,255,255,.22);
   display:grid;place-items:center;border:3px solid rgba(255,255,255,.85)
