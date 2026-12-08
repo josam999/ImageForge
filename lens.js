@@ -49,39 +49,55 @@ async function startCam() {
 }
 
 /* ---------- tracking ---------- */
+const CDN = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+const MODEL = 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
+
+async function makeLandmarker(delegate) {
+  const fileset = await FilesetResolver.forVisionTasks(CDN + '/wasm');
+  return FaceLandmarker.createFromOptions(fileset, {
+    baseOptions: { modelAssetPath: MODEL, delegate },
+    runningMode: 'VIDEO',
+    numFaces: 1,
+    outputFaceBlendshapes: false,
+    outputFacialTransformationMatrixes: false
+  });
+}
+
 async function initTracker() {
   try {
-    const fileset = await FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
-    landmarker = await FaceLandmarker.createFromOptions(fileset, {
-      baseOptions: {
-        modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task',
-        delegate: 'GPU'
-      },
-      runningMode: 'VIDEO',
-      numFaces: 1,
-      outputFaceBlendshapes: false,
-      outputFacialTransformationMatrixes: false
-    });
-    ready = true;
-    statusEl.innerHTML = 'التتبّع شغّال — <b>دوس مطوّل على العدسة ولا اختار من الشريط</b>';
+    landmarker = await makeLandmarker('GPU');
+    delegateUsed = 'GPU';
   } catch (e) {
-    // GPU can fail on some phones; try the CPU delegate once
     try {
-      const fileset = await FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
-      landmarker = await FaceLandmarker.createFromOptions(fileset, {
-        baseOptions: {
-          modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task',
-          delegate: 'CPU'
-        },
-        runningMode: 'VIDEO',
-        numFaces: 1
-      });
-      ready = true;
-      statusEl.textContent = 'التتبّع شغّال (CPU)';
+      landmarker = await makeLandmarker('CPU');
+      delegateUsed = 'CPU';
     } catch (e2) {
       statusEl.textContent = 'تتبّع الوش مش شغّال على المتصفح ده — العدسات محتاجة كروم حديث';
+      return;
     }
   }
+  ready = true;
+  statusEl.innerHTML = 'التتبّع شغّال — <b>دوس مطوّل على العدسة ولا اختار من الشريط</b>';
+}
+
+/* Some GPUs (and software WebGL) create a GPU landmarker that then never finds a face.
+   If nothing is found in the first few seconds of a running camera, rebuild on CPU. */
+let delegateUsed = 'GPU';
+let everFound = false;
+let missSinceStart = 0;
+let switching = false;
+
+function fallbackToCpu() {
+  if (switching || delegateUsed === 'CPU') return;
+  switching = true;
+  makeLandmarker('CPU').then((lm) => {
+    const old = landmarker;
+    landmarker = lm;
+    delegateUsed = 'CPU';
+    missSinceStart = 0;
+    if (old) { try { old.close(); } catch (e) {} }
+    statusEl.textContent = 'التتبّع شغّال (CPU)';
+  }).catch((e) => { statusEl.textContent = 'CPU fallback failed: ' + String(e).slice(0, 80); }).finally(() => { switching = false; });
 }
 
 /* ---------- geometry from landmarks ---------- */
@@ -322,6 +338,8 @@ function loop() {
         const res = landmarker.detectForVideo(video, now);
         lastResult = res && res.faceLandmarks && res.faceLandmarks.length ? res.faceLandmarks[0] : null;
       } catch (e) { lastResult = null; }
+      if (lastResult) { everFound = true; missSinceStart = 0; }
+      else if (!everFound && ++missSinceStart === 30) fallbackToCpu();
     }
   }
   octx.clearRect(0, 0, W, H);
@@ -402,8 +420,9 @@ document.getElementById('flip').onclick = async () => {
   await startCam();
 };
 
+window.__lensDbg = () => ({ missSinceStart, everFound, switching, delegateUsed, status: statusEl.textContent });
 window.__lens = () => {
-  const o = { ready, face: !!lastResult, lens: lensId, w: over.width, h: over.height };
+  const o = { ready, face: !!lastResult, lens: lensId, delegate: delegateUsed, w: over.width, h: over.height };
   if (lastResult) {
     const g = geomOf(lastResult);
     const hb = headBox(g, over.width, over.height);
