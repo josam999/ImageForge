@@ -1,12 +1,14 @@
-/* ImageForge — direct manipulation: crop handles, text, brush, shapes. */
+/* ImageForge — direct manipulation: crop handles, paint on layers, text, shapes. */
 (function (G) {
   'use strict';
   const { S, outSize, oriented } = G.Core;
   const $ = G.$, clamp = G.clamp;
+  const RAD = Math.PI / 180;
 
   const T = G.Tools = {};
-  let cropState = null;   // {origCrop, box:{x,y,w,h} in doc px of oriented image}
+  let cropState = null;
   let drag = null;
+  let paintBase = null;     // canvas copy of the layer before the current stroke
 
   const view = () => document.getElementById('view');
   const wrap = () => document.getElementById('canvasWrap');
@@ -21,6 +23,21 @@
     const { r, sx, sy } = rectScale();
     return { x: (ev.clientX - r.left) / sx, y: (ev.clientY - r.top) / sy };
   }
+  /* document space -> oriented image space (inverse of the stage transform) */
+  function toOri(p) {
+    const o = outSize(), or = oriented(), c = S.crop;
+    let x = p.x - o.w / 2, y = p.y - o.h / 2;
+    const a = -S.angle * RAD;
+    const cs = Math.cos(a), sn = Math.sin(a);
+    const rx = x * cs - y * sn, ry = x * sn + y * cs;
+    const sx = o.w / c.w, sy = o.h / c.h, k = G.Render.coverFactor(S.angle, c.w, c.h);
+    x = rx / (sx * k) + c.x + c.w / 2;
+    y = ry / (sy * k) + c.y + c.h / 2;
+    if (S.flipH) x = or.w - x;
+    if (S.flipV) y = or.h - y;
+    return { x, y };
+  }
+  T.toOri = toOri;
 
   /* ---------------- crop ---------------- */
   T.startCrop = function () {
@@ -44,8 +61,7 @@
     const b = cropState.box;
     cropState = null;
     document.getElementById('cropLayer').hidden = true;
-    const c = { x: Math.round(b.x), y: Math.round(b.y), w: Math.max(8, Math.round(b.w)), h: Math.max(8, Math.round(b.h)) };
-    S.crop = c;
+    S.crop = { x: Math.round(b.x), y: Math.round(b.y), w: Math.max(8, Math.round(b.w)), h: Math.max(8, Math.round(b.h)) };
     S.resize = null;
     G.Core.push();
     G.Render.preview();
@@ -84,6 +100,7 @@
         : { x: b.y, y: o.w - (b.x + b.w), w: b.h, h: b.w };
     }
     S.rot90 = (S.rot90 + (dir > 0 ? 1 : 3)) % 4;
+    G.Core.rotateCanvases(dir);
     G.Render.preview();
     T.refreshCrop();
     G.Core.push();
@@ -119,8 +136,7 @@
         start: { x: (ev.clientX - r.left) / sx, y: (ev.clientY - r.top) / sy },
         box: Object.assign({}, cropState.box)
       };
-      ev.preventDefault();
-      ev.stopPropagation();
+      ev.preventDefault(); ev.stopPropagation();
       box.setPointerCapture(ev.pointerId);
     });
     box.addEventListener('pointermove', (ev) => {
@@ -142,8 +158,7 @@
         if (h.includes('e')) b.w = clamp(b.w + dx, min, o.w - b.x);
         if (h.includes('s')) b.h = clamp(b.h + dy, min, o.h - b.y);
         if (G.UI.ratio !== 'free') {
-          const o2 = oriented();
-          let ar = o2.w / o2.h;
+          let ar = o.w / o.h;
           if (G.UI.ratio === 'orig') ar = S.srcW / S.srcH;
           else if (G.UI.ratio.includes(':')) { const [a, c] = G.UI.ratio.split(':').map(Number); ar = a / c; }
           if (h === 'n' || h === 's') b.w = b.h * ar; else b.h = b.w / ar;
@@ -158,6 +173,154 @@
     box.addEventListener('pointerup', end);
     box.addEventListener('pointercancel', end);
     layer.addEventListener('pointerdown', (ev) => { if (ev.target === layer) ev.preventDefault(); });
+  }
+
+  /* ---------------- painting into a layer ---------------- */
+  function paintLayer(destructive) {
+    let l = G.Core.activeLayer();
+    if (!l) return null;
+    if (l.kind === 'base') {
+      if (destructive) {
+        l = G.Core.rasterizeBase();
+        G.Core.toast('الصورة بقت طبقة قابلة للتعديل');
+      } else {
+        G.Core.addLayer();
+        l = G.Core.activeLayer();
+        G.Core.toast('الرسم بيروح على طبقة جديدة فوق الصورة');
+      }
+    }
+    return l;
+  }
+
+  function beginPaint(layer) {
+    const cv = G.Core.layerCanvas(layer.id);
+    if (!cv) return;
+    paintBase = document.createElement('canvas');
+    paintBase.width = cv.width; paintBase.height = cv.height;
+    paintBase.getContext('2d').drawImage(cv, 0, 0);
+    drag.bbox = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+  }
+
+  function growBBox(p, pad) {
+    if (!drag.bbox) return;
+    const b = drag.bbox;
+    b.x0 = Math.min(b.x0, p.x - pad); b.y0 = Math.min(b.y0, p.y - pad);
+    b.x1 = Math.max(b.x1, p.x + pad); b.y1 = Math.max(b.y1, p.y + pad);
+  }
+
+  function endPaint(layer) {
+    if (!paintBase || !drag.bbox) { paintBase = null; return; }
+    const cv = G.Core.layerCanvas(layer.id);
+    const ctx = cv.getContext('2d', { willReadFrequently: true });
+    const b = drag.bbox;
+    const x = Math.max(0, Math.floor(b.x0)), y = Math.max(0, Math.floor(b.y0));
+    const w = Math.min(cv.width - x, Math.ceil(b.x1 - b.x0)), h = Math.min(cv.height - y, Math.ceil(b.y1 - b.y0));
+    let patch = null;
+    if (w > 0 && h > 0) {
+      const before = paintBase.getContext('2d', { willReadFrequently: true }).getImageData(x, y, w, h);
+      const after = ctx.getImageData(x, y, w, h);
+      patch = { layerId: layer.id, x, y, before, after };
+    }
+    paintBase = null;
+    G.Core.push(patch ? [patch] : []);
+  }
+
+  function brushWidth() {
+    return Math.max(1, G.UI.brush * (oriented().w / 1000) * 1.4);
+  }
+
+  function stamp(ctx, p, opts) {
+    // one soft dab at an oriented-space point
+    const r = brushWidth() / 2;
+    const hard = opts && opts.hard;
+    if (hard) {
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+      ctx.fill();
+      return;
+    }
+    const g = ctx.createRadialGradient(p.x, p.y, r * 0.25, p.x, p.y, r);
+    g.addColorStop(0, 'rgba(255,255,255,1)');
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  /* clone / heal / dodge / burn work on pixels of the active layer */
+  function pixelOp(layer, p, mode) {
+    const cv = G.Core.layerCanvas(layer.id);
+    if (!cv) return;
+    const ctx = cv.getContext('2d', { willReadFrequently: true });
+    const r = Math.max(2, Math.round(brushWidth() / 2));
+    const x = Math.round(p.x - r), y = Math.round(p.y - r), d = r * 2;
+    if (x + d < 0 || y + d < 0 || x > cv.width || y > cv.height) return;
+    const sx = clamp(x, 0, cv.width), sy = clamp(y, 0, cv.height);
+    const sw = Math.min(d, cv.width - sx), sh = Math.min(d, cv.height - sy);
+    if (sw <= 0 || sh <= 0) return;
+
+    if (mode === 'dodge' || mode === 'burn') {
+      const img = ctx.getImageData(sx, sy, sw, sh);
+      const data = img.data;
+      const strength = (G.UI.strength || 30) / 100 * 0.09;
+      for (let yy = 0; yy < sh; yy++) {
+        for (let xx = 0; xx < sw; xx++) {
+          const dx = (xx + sx) - p.x, dy = (yy + sy) - p.y;
+          const dist = Math.sqrt(dx * dx + dy * dy) / r;
+          if (dist > 1) continue;
+          const f = (1 - dist) * strength;
+          const i = (yy * sw + xx) * 4;
+          for (let c = 0; c < 3; c++) {
+            const v = data[i + c];
+            data[i + c] = mode === 'dodge' ? v + (255 - v) * f : v * (1 - f);
+          }
+        }
+      }
+      ctx.putImageData(img, sx, sy);
+      return;
+    }
+
+    // clone / heal: copy from a source point with a soft round mask
+    const off = G.UI.cloneOffset;
+    if (!off) return;
+    const srcX = Math.round(p.x + off.dx - r), srcY = Math.round(p.y + off.dy - r);
+    const tmp = document.createElement('canvas');
+    tmp.width = d; tmp.height = d;
+    const tc = tmp.getContext('2d');
+    tc.drawImage(cv, srcX, srcY, d, d, 0, 0, d, d);
+    // soft round mask
+    tc.globalCompositeOperation = 'destination-in';
+    const g = tc.createRadialGradient(d / 2, d / 2, r * 0.45, d / 2, d / 2, r);
+    g.addColorStop(0, 'rgba(0,0,0,1)');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    tc.fillStyle = g;
+    tc.beginPath(); tc.arc(d / 2, d / 2, r, 0, Math.PI * 2); tc.fill();
+    if (mode === 'heal') {
+      // colour-match the patch to the destination so the seam disappears
+      try {
+        const dst = ctx.getImageData(sx, sy, sw, sh);
+        const patch = tc.getImageData(0, 0, d, d);
+        let sr = 0, sg = 0, sb = 0, dr = 0, dg = 0, db = 0, n = 0;
+        for (let i = 0; i < patch.data.length; i += 4) {
+          if (patch.data[i + 3] < 8) continue;
+          sr += patch.data[i]; sg += patch.data[i + 1]; sb += patch.data[i + 2];
+          const j = i;
+          if (j + 2 < dst.data.length) { dr += dst.data[j]; dg += dst.data[j + 1]; db += dst.data[j + 2]; }
+          n++;
+        }
+        if (n > 0) {
+          const or_ = dr / n - sr / n, og = dg / n - sg / n, ob = db / n - sb / n;
+          for (let i = 0; i < patch.data.length; i += 4) {
+            patch.data[i] = clamp(patch.data[i] + or_, 0, 255);
+            patch.data[i + 1] = clamp(patch.data[i + 1] + og, 0, 255);
+            patch.data[i + 2] = clamp(patch.data[i + 2] + ob, 0, 255);
+          }
+          tc.putImageData(patch, 0, 0);
+        }
+      } catch (e) {}
+    }
+    ctx.drawImage(tmp, x, y);
   }
 
   /* ---------------- annotation hit testing ---------------- */
@@ -178,8 +341,6 @@
         if (p.x >= x0 - 8 && p.x <= x0 + w + 8 && p.y >= y0 - 8 && p.y <= y0 + h + 8) return a;
       } else if (a.type === 'line' || a.type === 'arrow') {
         if (distToSeg(p, { x: a.x1, y: a.y1 }, { x: a.x2, y: a.y2 }) < Math.max(14, a.width)) return a;
-      } else if (a.type === 'stroke') {
-        for (const q of a.pts) if (Math.hypot(q[0] - p.x, q[1] - p.y) < Math.max(12, a.width)) return a;
       }
     }
     return null;
@@ -228,12 +389,40 @@
         return;
       }
 
-      if (panel === 'draw') {
-        const a = G.Core.addAnn({
-          type: 'stroke', pts: [[p.x, p.y]], color: G.UI.color,
-          width: Math.max(1, G.UI.brush * (outSize().w / 1000) * 1.4), erase: G.UI.erase
-        });
-        drag = { mode: 'stroke', id: a.id, last: p };
+      if (panel === 'draw' || panel === 'retouch') {
+        if (panel === 'retouch' && G.UI.pendingSource) {
+          G.UI.srcPoint = toOri(p);
+          G.UI.pendingSource = false;
+          G.Core.toast('المصدر اتحدد — دوس وارسم');
+          if (G.Panels.refreshRetouch) G.Panels.refreshRetouch();
+          ev.preventDefault();
+          return;
+        }
+        const l = paintLayer(panel === 'retouch');
+        if (!l) return;
+        drag = { mode: 'paint', id: l.id, tool: panel === 'retouch' ? G.UI.retouch : 'brush' };
+        beginPaint(l);
+        const op = toOri(p);
+        if ((drag.tool === 'clone' || drag.tool === 'heal') && G.UI.srcPoint) {
+          G.UI.cloneOffset = { dx: G.UI.srcPoint.x - op.x, dy: G.UI.srcPoint.y - op.y };
+        }
+        const ctx = G.Core.layerCtx(l.id);
+        if (drag.tool === 'brush' || drag.tool === 'eraser') {
+          ctx.save();
+          ctx.globalCompositeOperation = drag.tool === 'eraser' ? 'destination-out' : 'source-over';
+          ctx.fillStyle = G.UI.color;
+          ctx.globalAlpha = G.UI.opacity == null ? 1 : G.UI.opacity;
+          stamp(ctx, op, { hard: true });
+          ctx.restore();
+          growBBox(op, brushWidth());
+        } else {
+          if (!G.UI.cloneOffset && (drag.tool === 'clone' || drag.tool === 'heal')) {
+            G.Core.toast('دوس "حدد المصدر" الأول وبعدين دوس على مكان المصدر');
+          } else {
+            pixelOp(l, op, drag.tool);
+            growBBox(op, brushWidth());
+          }
+        }
         G.Render.preview();
         ev.preventDefault();
         return;
@@ -257,7 +446,6 @@
         return;
       }
 
-      // selecting/moving anything in other panels
       const hit = hitTest(p);
       if (hit) { S.selId = hit.id; G.Render.preview(); }
     });
@@ -265,15 +453,31 @@
     cv.addEventListener('pointermove', (ev) => {
       if (!drag || !S.img) return;
       const p = toDoc(ev);
-      const a = S.ann.find(x => x.id === drag.id);
-      if (drag.mode === 'stroke' && a) {
-        const last = drag.last;
-        if (Math.hypot(p.x - last.x, p.y - last.y) > Math.max(1.5, a.width * 0.25)) {
-          a.pts.push([p.x, p.y]);
-          drag.last = p;
-          G.Render.preview();
+      if (drag.mode === 'paint') {
+        const l = S.layers.find(x => x.id === drag.id);
+        if (!l) return;
+        const op = toOri(p);
+        if ((drag.tool === 'clone' || drag.tool === 'heal') && G.UI.srcPoint) {
+          G.UI.cloneOffset = { dx: G.UI.srcPoint.x - op.x, dy: G.UI.srcPoint.y - op.y };
         }
-      } else if (drag.mode === 'shape' && a) {
+        const ctx = G.Core.layerCtx(l.id);
+        if (drag.tool === 'brush' || drag.tool === 'eraser') {
+          ctx.save();
+          ctx.globalCompositeOperation = drag.tool === 'eraser' ? 'destination-out' : 'source-over';
+          ctx.fillStyle = G.UI.color;
+          ctx.globalAlpha = G.UI.opacity == null ? 1 : G.UI.opacity;
+          stamp(ctx, op, { hard: true });
+          ctx.restore();
+        } else {
+          pixelOp(l, op, drag.tool);
+        }
+        growBBox(op, brushWidth());
+        G.Render.preview();
+        ev.preventDefault();
+        return;
+      }
+      const a = S.ann.find(x => x.id === drag.id);
+      if (drag.mode === 'shape' && a) {
         a.x2 = p.x; a.y2 = p.y; G.Render.preview();
       } else if (drag.mode === 'moveAnn' && a) {
         a.x = drag.orig.x + (p.x - drag.start.x);
@@ -291,7 +495,11 @@
     });
 
     const end = () => {
-      if (drag && (drag.mode === 'stroke' || drag.mode === 'shape' || drag.mode === 'moveAnn' || drag.mode === 'moveShape')) {
+      if (!drag) return;
+      if (drag.mode === 'paint') {
+        const l = S.layers.find(x => x.id === drag.id);
+        if (l) endPaint(l);
+      } else if (drag.mode === 'shape' || drag.mode === 'moveAnn' || drag.mode === 'moveShape') {
         G.Core.push();
       }
       drag = null;
@@ -299,6 +507,56 @@
     cv.addEventListener('pointerup', end);
     cv.addEventListener('pointercancel', end);
   }
+
+  /* ---------------- pinch zoom + two-finger pan ---------------- */
+  const pts = new Map();
+  let pinch = null;
+  function bindZoom() {
+    const cv = view(), wr = wrap();
+    if (cv.dataset.zoom) return;
+    cv.dataset.zoom = '1';
+    cv.addEventListener('pointerdown', (ev) => {
+      if (ev.pointerType !== 'touch') return;
+      pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+      if (pts.size === 2) {
+        const [a, b] = [...pts.values()];
+        pinch = {
+          d: Math.hypot(a.x - b.x, a.y - b.y) || 1,
+          zoom: S.view.zoom || 1,
+          cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2,
+          sx: wr.scrollLeft, sy: wr.scrollTop
+        };
+        drag = null;
+      }
+    });
+    cv.addEventListener('pointermove', (ev) => {
+      if (!pts.has(ev.pointerId)) return;
+      pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+      if (pts.size === 2 && pinch) {
+        const [a, b] = [...pts.values()];
+        const d = Math.hypot(a.x - b.x, a.y - b.y) || 1;
+        const z = clamp(pinch.zoom * (d / pinch.d), 1, 8);
+        S.view.zoom = z;
+        G.Render.preview();
+        const cx = (a.x + b.x) / 2, cy = (a.y + b.y) / 2;
+        wr.scrollLeft = pinch.sx - (cx - pinch.cx);
+        wr.scrollTop = pinch.sy - (cy - pinch.cy);
+        ev.preventDefault();
+      }
+    });
+    const drop = (ev) => {
+      pts.delete(ev.pointerId);
+      if (pts.size < 2) pinch = null;
+    };
+    cv.addEventListener('pointerup', drop);
+    cv.addEventListener('pointercancel', drop);
+  }
+
+  T.setZoom = function (z) {
+    S.view.zoom = clamp(z, 1, 8);
+    if (S.view.zoom === 1) { S.view.x = 0; S.view.y = 0; }
+    G.Render.preview();
+  };
 
   function syncTextInput(a) {
     const inp = document.getElementById('txtInput');
@@ -309,5 +567,7 @@
   window.addEventListener('orientationchange', () => setTimeout(() => { T.refreshCrop(); G.Render.preview(); }, 250));
 
   T.bindCanvas = bindCanvas;
+  const _bindCanvas = bindCanvas;
+  T.bindAll = function () { _bindCanvas(); bindZoom(); };
   T.hitTest = hitTest;
 })(window);
