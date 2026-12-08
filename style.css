@@ -254,3 +254,20 @@ body.panel-open #stage{padding-bottom:var(--panelh,0px)}
 /* tone curve */
 .curve-wrap{display:flex;justify-content:center;margin:4px 0 2px}
 canvas.curve{width:100%;max-width:300px;height:auto;border-radius:10px;border:1px solid var(--line);touch-action:none}
+
+/* object frame (long press) */
+#objFrame{position:absolute;border:2px dashed var(--acc);border-radius:6px;pointer-events:none;z-index:6;touch-action:none}
+#objFrame .of-move{position:absolute;inset:0;pointer-events:auto;touch-action:none}
+#objFrame .of-h{position:absolute;width:30px;height:30px;margin:-15px 0 0 -15px;border-radius:50%;
+  background:var(--acc);border:3px solid #12151c;box-shadow:0 2px 8px rgba(0,0,0,.5);pointer-events:auto}
+#objFrame .of-h.nw{left:0;top:0}
+#objFrame .of-h.ne{left:100%;top:0}
+#objFrame .of-h.sw{left:0;top:100%}
+#objFrame .of-h.se{left:100%;top:100%}
+#objFrame .of-rot{position:absolute;left:50%;top:-46px;width:34px;height:34px;margin-left:-17px;border-radius:50%;
+  background:#fff;color:#12151c;display:grid;place-items:center;pointer-events:auto;box-shadow:0 2px 8px rgba(0,0,0,.5)}
+#objFrame .of-rot svg{width:20px;height:20px;fill:none;stroke:#12151c;stroke-width:2;stroke-linecap:round}
+#objFrame .of-rot::after{content:'';position:absolute;left:50%;top:100%;width:2px;height:14px;background:var(--acc);transform:translateX(-1px)}
+#objFrame .of-bar{position:absolute;right:0;top:100%;margin-top:10px;display:flex;gap:8px;pointer-events:auto}
+#objFrame .of-bar button{width:40px;height:40px;border-radius:12px;border:1px solid rgba(255,255,255,.18);
+  background:#1a1f2b;color:#fff;font-size:17px;line-height:1;box-shadow:0 3px 10px rgba(0,0,0,.45)}
