@@ -7,6 +7,7 @@
   // Every recipe uses the same adjustable numbers, so anything can be tweaked.
   const ZERO = {
     brightness: 100, contrast: 100, exposure: 0, saturation: 100,
+    highlights: 0, shadows: 0, vibrance: 0, tint: 0,
     temperature: 0, hue: 0, blur: 0, sharpen: 0, vignette: 0
   };
 
