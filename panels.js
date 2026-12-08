@@ -199,6 +199,8 @@
         <button class="ctl" id="fDel"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>امسح</button>
       </div>
       <div id="fEditor"></div>`);
+    const activeChip = html.querySelector('#fchips .chip.on');
+    if (activeChip) activeChip.scrollIntoView({ block: 'nearest', inline: 'center' });
     html.querySelectorAll('#fchips .chip').forEach(c => c.onclick = () => {
       applyFilter(c.dataset.f);
       html.querySelectorAll('#fchips .chip').forEach(x => x.classList.toggle('on', x === c));
