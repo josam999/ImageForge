@@ -250,3 +250,7 @@ body.panel-open #stage{padding-bottom:var(--panelh,0px)}
 /* zoomed canvas pans by native scroll */
 #canvasWrap.zoomed{overflow:auto;place-items:start;justify-items:center;align-content:start;-webkit-overflow-scrolling:touch}
 #canvasWrap.zoomed #view{box-shadow:none}
+
+/* tone curve */
+.curve-wrap{display:flex;justify-content:center;margin:4px 0 2px}
+canvas.curve{width:100%;max-width:300px;height:auto;border-radius:10px;border:1px solid var(--line);touch-action:none}
