@@ -150,17 +150,17 @@ function drawDog(ctx, g, W, H) {
   const s = g.iod * W;
   const w = hb.w;
   ctx.save();
-  ctx.translate(hb.cx, hb.top);
+  ctx.translate(hb.cx, hb.top + hb.h * 0.07);
   ctx.rotate(g.roll);
   for (const dir of [-1, 1]) {
     ctx.save();
     ctx.scale(dir, 1);
     const earPath = () => {
       ctx.beginPath();
-      ctx.moveTo(w * 0.40, -hb.h * 0.02);
-      ctx.bezierCurveTo(w * 0.68, -hb.h * 0.02, w * 0.82, hb.h * 0.20, w * 0.74, hb.h * 0.44);
-      ctx.bezierCurveTo(w * 0.69, hb.h * 0.58, w * 0.58, hb.h * 0.56, w * 0.53, hb.h * 0.44);
-      ctx.bezierCurveTo(w * 0.46, hb.h * 0.28, w * 0.42, hb.h * 0.12, w * 0.40, -hb.h * 0.02);
+      ctx.moveTo(w * 0.33, -hb.h * 0.04);
+      ctx.bezierCurveTo(w * 0.66, -hb.h * 0.05, w * 0.90, hb.h * 0.18, w * 0.82, hb.h * 0.44);
+      ctx.bezierCurveTo(w * 0.77, hb.h * 0.60, w * 0.60, hb.h * 0.58, w * 0.53, hb.h * 0.46);
+      ctx.bezierCurveTo(w * 0.42, hb.h * 0.28, w * 0.36, hb.h * 0.10, w * 0.33, -hb.h * 0.04);
       ctx.closePath();
     };
     // ear body with a soft gradient and a shadow so it sits on the head
@@ -178,10 +178,10 @@ function drawDog(ctx, g, W, H) {
     ctx.stroke();
     // inner ear
     ctx.beginPath();
-    ctx.moveTo(w * 0.47, hb.h * 0.03);
-    ctx.bezierCurveTo(w * 0.65, hb.h * 0.05, w * 0.74, hb.h * 0.20, w * 0.68, hb.h * 0.36);
-    ctx.bezierCurveTo(w * 0.64, hb.h * 0.44, w * 0.58, hb.h * 0.42, w * 0.56, hb.h * 0.34);
-    ctx.bezierCurveTo(w * 0.52, hb.h * 0.24, w * 0.49, hb.h * 0.12, w * 0.47, hb.h * 0.03);
+    ctx.moveTo(w * 0.42, hb.h * 0.03);
+    ctx.bezierCurveTo(w * 0.64, hb.h * 0.04, w * 0.80, hb.h * 0.20, w * 0.74, hb.h * 0.36);
+    ctx.bezierCurveTo(w * 0.70, hb.h * 0.46, w * 0.60, hb.h * 0.44, w * 0.57, hb.h * 0.34);
+    ctx.bezierCurveTo(w * 0.50, hb.h * 0.22, w * 0.44, hb.h * 0.10, w * 0.42, hb.h * 0.03);
     ctx.closePath();
     const ig = ctx.createRadialGradient(w * 0.62, hb.h * 0.18, w * 0.02, w * 0.60, hb.h * 0.22, w * 0.22);
     ig.addColorStop(0, '#e8b49b');
@@ -219,15 +219,15 @@ function drawCat(ctx, g, W, H) {
   const s = g.iod * W;
   const w = hb.w;
   ctx.save();
-  ctx.translate(hb.cx, hb.top + hb.h * 0.02);
+  ctx.translate(hb.cx, hb.top + hb.h * 0.10);
   ctx.rotate(g.roll);
   for (const dir of [-1, 1]) {
     ctx.save();
     ctx.scale(dir, 1);
     ctx.beginPath();
-    ctx.moveTo(w * 0.10, hb.h * 0.06);
+    ctx.moveTo(w * 0.10, hb.h * 0.10);
     ctx.quadraticCurveTo(w * 0.20, -hb.h * 0.20, w * 0.36, -hb.h * 0.34);
-    ctx.quadraticCurveTo(w * 0.46, -hb.h * 0.10, w * 0.56, hb.h * 0.10);
+    ctx.quadraticCurveTo(w * 0.46, -hb.h * 0.08, w * 0.56, hb.h * 0.14);
     ctx.closePath();
     const eg = ctx.createLinearGradient(w * 0.10, hb.h * 0.06, w * 0.44, -hb.h * 0.30);
     eg.addColorStop(0, '#4c4c58');
@@ -240,9 +240,9 @@ function drawCat(ctx, g, W, H) {
     ctx.lineWidth = Math.max(1, w * 0.010);
     ctx.stroke();
     ctx.beginPath();
-    ctx.moveTo(w * 0.22, hb.h * 0.03);
-    ctx.quadraticCurveTo(w * 0.29, -hb.h * 0.14, w * 0.35, -hb.h * 0.20);
-    ctx.quadraticCurveTo(w * 0.41, -hb.h * 0.06, w * 0.48, hb.h * 0.06);
+    ctx.moveTo(w * 0.22, hb.h * 0.07);
+    ctx.quadraticCurveTo(w * 0.29, -hb.h * 0.12, w * 0.35, -hb.h * 0.19);
+    ctx.quadraticCurveTo(w * 0.41, -hb.h * 0.04, w * 0.48, hb.h * 0.10);
     ctx.closePath();
     const ig = ctx.createLinearGradient(0, -hb.h * 0.20, 0, hb.h * 0.06);
     ig.addColorStop(0, '#f8c6d4');
