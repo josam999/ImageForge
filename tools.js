@@ -434,6 +434,40 @@
     ctx.fill();
   }
 
+  /* separable box blur over an RGBA buffer, used by the soften/sharpen brush */
+  function boxBlur(data, w, h, radius) {
+    const R = Math.max(1, Math.min(6, radius));
+    const tmp = new Uint8ClampedArray(data.length);
+    const out = new Uint8ClampedArray(data.length);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const i = (y * w + x) * 4;
+        let sr = 0, sg = 0, sb = 0, n = 0;
+        for (let k = -R; k <= R; k++) {
+          const xx = x + k;
+          if (xx < 0 || xx >= w) continue;
+          const j = (y * w + xx) * 4;
+          sr += data[j]; sg += data[j + 1]; sb += data[j + 2]; n++;
+        }
+        tmp[i] = sr / n; tmp[i + 1] = sg / n; tmp[i + 2] = sb / n; tmp[i + 3] = data[i + 3];
+      }
+    }
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const i = (y * w + x) * 4;
+        let sr = 0, sg = 0, sb = 0, n = 0;
+        for (let k = -R; k <= R; k++) {
+          const yy = y + k;
+          if (yy < 0 || yy >= h) continue;
+          const j = (yy * w + x) * 4;
+          sr += tmp[j]; sg += tmp[j + 1]; sb += tmp[j + 2]; n++;
+        }
+        out[i] = sr / n; out[i + 1] = sg / n; out[i + 2] = sb / n; out[i + 3] = tmp[i + 3];
+      }
+    }
+    return out;
+  }
+
   /* clone / heal / dodge / burn work on pixels of the active layer */
   function pixelOp(layer, p, mode) {
     const cv = G.Core.layerCanvas(layer.id);
@@ -453,6 +487,30 @@
       const mctx = mc.getContext('2d', { willReadFrequently: true });
       mctx.drawImage(maskCv, sx, sy, sw, sh, 0, 0, sw, sh);
       maskData = mctx.getImageData(0, 0, sw, sh).data;
+    }
+
+    if (mode === 'soften' || mode === 'sharpen') {
+      const img = ctx.getImageData(sx, sy, sw, sh);
+      const data = img.data;
+      const blurred = boxBlur(data, sw, sh, Math.round(r / 12));
+      const strength = (G.UI.strength || 30) / 100;
+      const k = mode === 'soften' ? 1.15 : 1.9;
+      for (let yy = 0; yy < sh; yy++) {
+        for (let xx = 0; xx < sw; xx++) {
+          const dx = (xx + sx) - p.x, dy = (yy + sy) - p.y;
+          const dist = Math.sqrt(dx * dx + dy * dy) / r;
+          if (dist > 1) continue;
+          const i = (yy * sw + xx) * 4;
+          if (maskData && maskData[i + 3] < 8) continue;
+          const f = Math.min(1, (1 - dist) * strength * k);
+          for (let c = 0; c < 3; c++) {
+            const v = data[i + c], b = blurred[i + c];
+            data[i + c] = mode === 'soften' ? v + (b - v) * f : v + (v - b) * f;
+          }
+        }
+      }
+      ctx.putImageData(img, sx, sy);
+      return;
     }
 
     if (mode === 'dodge' || mode === 'burn') {
