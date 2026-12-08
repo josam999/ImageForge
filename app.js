@@ -19,6 +19,7 @@
 
   UI.afterRender = function () {
     if (G.Tools && G.UI.panel === 'crop') G.Tools.refreshCrop();
+    if (G.Frame && G.Frame.refresh) G.Frame.refresh();
   };
 
   function openFilePicker() { $('#fileInput').click(); }
