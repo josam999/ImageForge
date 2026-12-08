@@ -96,7 +96,8 @@
       crop: G.Panels.cropPanel, straighten: G.Panels.straightenPanel, resize: G.Panels.resizePanel,
       adjust: G.Panels.adjustPanel, filters: G.Panels.filtersPanel, text: G.Panels.textPanel,
       draw: G.Panels.drawPanel, shapes: G.Panels.shapesPanel, detail: G.Panels.detailPanel,
-      layers: G.Panels.layersPanel, select: G.Panels.selectPanel, retouch: G.Panels.retouchPanel, zoom: G.Panels.zoomPanel
+      layers: G.Panels.layersPanel, select: G.Panels.selectPanel, retouch: G.Panels.retouchPanel, zoom: G.Panels.zoomPanel,
+      gradient: G.Panels.gradientPanel
     };
     $$('.tool').forEach(b => b.onclick = () => {
       if (!b.dataset.tool) return;
