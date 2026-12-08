@@ -492,9 +492,9 @@
     if (mode === 'soften' || mode === 'sharpen') {
       const img = ctx.getImageData(sx, sy, sw, sh);
       const data = img.data;
-      const blurred = boxBlur(data, sw, sh, Math.round(r / 12));
+      const blurred = boxBlur(data, sw, sh, Math.max(1, Math.round(r / 4)));
       const strength = (G.UI.strength || 30) / 100;
-      const k = mode === 'soften' ? 1.15 : 1.9;
+      const k = mode === 'soften' ? 1.35 : 1.9;
       for (let yy = 0; yy < sh; yy++) {
         for (let xx = 0; xx < sw; xx++) {
           const dx = (xx + sx) - p.x, dy = (yy + sy) - p.y;
