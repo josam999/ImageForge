@@ -179,15 +179,20 @@
       ${slider('سطوع', 'brightness', 30, 180, 1, a.brightness)}
       ${slider('تباين', 'contrast', 30, 200, 1, a.contrast)}
       ${slider('تعريض', 'exposure', -100, 100, 1, a.exposure)}
+      ${slider('إضاءات', 'highlights', -100, 100, 1, a.highlights || 0)}
+      ${slider('ظلال', 'shadows', -100, 100, 1, a.shadows || 0)}
       ${slider('تشبع', 'saturation', 0, 220, 1, a.saturation)}
+      ${slider('حيوية', 'vibrance', -100, 100, 1, a.vibrance || 0)}
       ${slider('حرارة', 'temperature', -100, 100, 1, a.temperature)}
+      ${slider('صَبغة', 'tint', -100, 100, 1, a.tint || 0)}
       ${slider('تدرّج لوني', 'hue', -180, 180, 1, a.hue)}
       ${slider('تظليل الأطراف', 'vignette', 0, 100, 1, a.vignette)}
       <div class="grid2" style="margin-top:10px">
         <button class="btn ghost" id="adjReset">تصفير</button>
         <button class="btn" id="adjSaveFilter">احفظ كفلتر</button>
       </div>`);
-    ['brightness', 'contrast', 'exposure', 'saturation', 'temperature', 'hue', 'vignette'].forEach(k => {
+    ['brightness', 'contrast', 'exposure', 'saturation', 'temperature', 'hue', 'vignette',
+     'highlights', 'shadows', 'vibrance', 'tint'].forEach(k => {
       bindSlider(k, (v, done) => { S.adj[k] = v; G.Render.preview(); if (done) G.Core.push(); });
     });
     bindSlider('lvblack', (v, done) => { lv.black = Math.min(v, lv.white - 1); G.Render.preview(); if (done) G.Core.push(); });
