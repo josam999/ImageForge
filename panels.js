@@ -18,6 +18,9 @@
     erase: false,
     fill: false,
     retouch: 'clone',
+    selTool: 'rect',
+    selMode: 'replace',
+    tolerance: 24,
     strength: 30,
     srcPoint: null,
     cloneOffset: null,
@@ -526,6 +529,44 @@
     // panels rebuild only on demand; sliders already reflect their own value
   }
 
+  function selectPanel() {
+    const html = open('select', 'تحديد', `
+      <div class="grid3">
+        ${[['rect', 'مستطيل'], ['lasso', 'لاسو'], ['wand', 'عصا سحرية']]
+        .map(([k, n]) => `<button class="ctl ${UI.selTool === k ? 'on' : ''}" data-st="${k}">${n}</button>`).join('')}
+      </div>
+      <div class="grid3" style="margin-top:8px">
+        ${[['replace', 'جديد'], ['add', 'إضافة'], ['sub', 'طرح']]
+        .map(([k, n]) => `<button class="chip ${UI.selMode === k ? 'on' : ''}" data-sm="${k}">${n}</button>`).join('')}
+      </div>
+      <div class="row"><label class="lbl" for="sl_tol">تسامح العصا<b id="sl_tol_v">${UI.tolerance == null ? 24 : UI.tolerance}</b></label>
+        <input type="range" id="sl_tol" min="1" max="100" step="1" value="${UI.tolerance == null ? 24 : UI.tolerance}"></div>
+      <div class="grid2" style="margin-top:6px">
+        <button class="btn ghost" id="selAll">تحديد الكل</button>
+        <button class="btn ghost" id="selInv">اعكس</button>
+      </div>
+      <div class="grid2" style="margin-top:6px">
+        <button class="btn ghost" id="selNone">امسح التحديد</button>
+        <button class="btn ghost" id="selDel">امسح المحتوى</button>
+      </div>
+      <button class="btn ghost" id="selCrop" style="margin-top:6px">قص على التحديد</button>
+      <p class="hint">التحديد بيقيّد الرسم والختم والتفتيح/التغميق وتعديل الألوان والمسح. المستطيل واللاسو بالسحب، والعصا بدوسة على لون.</p>`);
+    html.querySelectorAll('[data-st]').forEach(b => b.onclick = () => {
+      UI.selTool = b.dataset.st;
+      html.querySelectorAll('[data-st]').forEach(x => x.classList.toggle('on', x === b));
+    });
+    html.querySelectorAll('[data-sm]').forEach(b => b.onclick = () => {
+      UI.selMode = b.dataset.sm;
+      html.querySelectorAll('[data-sm]').forEach(x => x.classList.toggle('on', x === b));
+    });
+    bindSlider('tol', v => { UI.tolerance = v; }, v => Math.round(v));
+    html.querySelector('#selAll').onclick = () => G.Tools.selectAll();
+    html.querySelector('#selInv').onclick = () => G.Tools.invertSelection();
+    html.querySelector('#selNone').onclick = () => G.Tools.clearSelection();
+    html.querySelector('#selDel').onclick = () => G.Tools.deleteSelection();
+    html.querySelector('#selCrop').onclick = () => G.Tools.cropToSelection();
+  }
+
   function zoomPanel() {
     const z = Math.round((G.Core.S.view.zoom || 1) * 100);
     const html = open('zoom', 'تكبير وتحريك', `
@@ -551,5 +592,5 @@
     });
   }
 
-  G.Panels = { cropPanel, straightenPanel, resizePanel, adjustPanel, detailPanel, filtersPanel, textPanel, drawPanel, shapesPanel, layersPanel, retouchPanel, zoomPanel, close, syncFromState, fontSizePx, applyFilter, open };
+  G.Panels = { cropPanel, straightenPanel, resizePanel, adjustPanel, detailPanel, filtersPanel, textPanel, drawPanel, shapesPanel, layersPanel, retouchPanel, zoomPanel, selectPanel, close, syncFromState, fontSizePx, applyFilter, open };
 })(window);
