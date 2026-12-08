@@ -304,7 +304,7 @@
             c.fillStyle = G.UI.color;
           }
           c.globalAlpha = G.UI.opacity == null ? 1 : G.UI.opacity;
-          stamp(c, p, { hard: true });
+          stamp(c, p, { hardness: G.UI.hardness == null ? 1 : G.UI.hardness });
           c.restore();
         });
       } else {
@@ -415,19 +415,30 @@
     return Math.max(1, G.UI.brush * (oriented().w / 1000) * 1.4);
   }
 
+  /* '#rrggbb' or '#rgb' -> 'rgba(r,g,b,a)' so a soft dab keeps the brush colour */
+  function rgbaStr(col, a) {
+    let h = String(col || '#ffffff').trim();
+    if (h[0] === '#') h = h.slice(1);
+    if (h.length === 3) h = h.split('').map((c) => c + c).join('');
+    const n = parseInt(h.slice(0, 6), 16);
+    if (isNaN(n)) return 'rgba(255,255,255,' + a + ')';
+    return 'rgba(' + ((n >> 16) & 255) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + a + ')';
+  }
+
   function stamp(ctx, p, opts) {
-    // one soft dab at an oriented-space point
+    // one dab at an oriented-space point; hardness 1 = crisp edge, 0 = fully soft
     const r = brushWidth() / 2;
-    const hard = opts && opts.hard;
-    if (hard) {
+    const hd = opts && opts.hardness != null ? Math.max(0, Math.min(1, opts.hardness)) : 1;
+    if (hd >= 0.999) {
       ctx.beginPath();
       ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
       ctx.fill();
       return;
     }
-    const g = ctx.createRadialGradient(p.x, p.y, r * 0.25, p.x, p.y, r);
-    g.addColorStop(0, 'rgba(255,255,255,1)');
-    g.addColorStop(1, 'rgba(255,255,255,0)');
+    const inner = Math.max(0.01, r * hd);
+    const g = ctx.createRadialGradient(p.x, p.y, inner, p.x, p.y, r);
+    g.addColorStop(0, rgbaStr(ctx.fillStyle, 1));
+    g.addColorStop(1, rgbaStr(ctx.fillStyle, 0));
     ctx.fillStyle = g;
     ctx.beginPath();
     ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
