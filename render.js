@@ -170,6 +170,7 @@
       dstCtx.fillRect(0, 0, W, H);
       dstCtx.restore();
     }
+    applyLUT(dstCtx, W, H);
     if (adj.sharpen > 0.5) sharpen(dstCtx, W, H, adj.sharpen);
     if (adj.vignette > 0.5) {
       const g = dstCtx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.28, W / 2, H / 2, Math.max(W, H) * 0.72);
@@ -181,6 +182,53 @@
       dstCtx.fillRect(0, 0, W, H);
       dstCtx.restore();
     }
+  }
+
+  /* ---------- levels + curves as a 256-entry lookup table ---------- */
+  function buildLUT() {
+    const lv = S.adj.levels || { black: 0, white: 255, gamma: 1 };
+    const pts = (S.adj.curve && S.adj.curve.length >= 2) ? S.adj.curve : [[0, 0], [255, 255]];
+    const sorted = pts.slice().sort((a, b) => a[0] - b[0]);
+    const lut = new Uint8Array(256);
+    const span = Math.max(1, lv.white - lv.black);
+    for (let i = 0; i < 256; i++) {
+      let v = (i - lv.black) / span;
+      v = v < 0 ? 0 : v > 1 ? 1 : v;
+      if (lv.gamma && lv.gamma !== 1) v = Math.pow(v, 1 / lv.gamma);
+      let x = v * 255;
+      let out = x;
+      for (let k = 0; k < sorted.length - 1; k++) {
+        const a = sorted[k], b = sorted[k + 1];
+        if (x >= a[0] && x <= b[0]) {
+          const t = (x - a[0]) / Math.max(1, b[0] - a[0]);
+          out = a[1] + (b[1] - a[1]) * t;
+          break;
+        }
+        if (x > b[0] && k === sorted.length - 2) out = b[1];
+        if (x < a[0] && k === 0) out = a[1];
+      }
+      lut[i] = clamp(Math.round(out), 0, 255);
+    }
+    return lut;
+  }
+
+  function lutIsIdentity(lut) {
+    for (let i = 0; i < 256; i++) if (lut[i] !== i) return false;
+    return true;
+  }
+
+  function applyLUT(ctx, W, H) {
+    const lut = buildLUT();
+    if (lutIsIdentity(lut)) return;
+    let img;
+    try { img = ctx.getImageData(0, 0, W, H); } catch (e) { return; }
+    const d = img.data;
+    for (let i = 0; i < d.length; i += 4) {
+      d[i] = lut[d[i]];
+      d[i + 1] = lut[d[i + 1]];
+      d[i + 2] = lut[d[i + 2]];
+    }
+    ctx.putImageData(img, 0, 0);
   }
 
   function sharpen(ctx, W, H, amount) {
@@ -207,7 +255,10 @@
   function adjustmentsAreIdentity() {
     const a = S.adj;
     const rec = G.Presets.get(S.filterId);
-    return a.brightness === 100 && a.contrast === 100 && a.exposure === 0 && a.saturation === 100 &&
+    const lv = a.levels || { black: 0, white: 255, gamma: 1 };
+    const curveCustom = a.curve && a.curve.length > 2;
+    const lvDirty = lv.black !== 0 || lv.white !== 255 || lv.gamma !== 1;
+    return !lvDirty && !curveCustom && a.brightness === 100 && a.contrast === 100 && a.exposure === 0 && a.saturation === 100 &&
       a.temperature === 0 && a.hue === 0 && a.blur === 0 && a.sharpen === 0 && a.vignette === 0 &&
       (!rec || !rec.tint);
   }
