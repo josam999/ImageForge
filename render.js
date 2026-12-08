@@ -123,6 +123,25 @@
     }
   }
 
+  /* layers flattened in oriented image space, for the magic wand's colour sample */
+  function compositeOriented(ctx) {
+    const o = oriented();
+    ctx.clearRect(0, 0, o.w, o.h);
+    if (!S.img) return;
+    for (const l of S.layers) {
+      if (!l.visible || l.opacity <= 0.001) continue;
+      ctx.save();
+      ctx.globalAlpha = l.opacity;
+      ctx.globalCompositeOperation = l.blend || 'source-over';
+      if (l.kind === 'base') drawSource(ctx);
+      else {
+        const cv = S.canvases[l.id];
+        if (cv) ctx.drawImage(cv, 0, 0);
+      }
+      ctx.restore();
+    }
+  }
+
   /* ---------- adjustments applied to the composite ---------- */
   function applyAdjust(srcCtx, dstCtx, W, H) {
     const adj = S.adj;
@@ -263,10 +282,14 @@
     const s = scratch('S', W, H);
     s.ctx.clearRect(0, 0, W, H);
     maskInto(s.ctx, W, H);
-    // tint
+    // tint the masked area violet
+    s.ctx.save();
+    s.ctx.globalCompositeOperation = 'source-in';
+    s.ctx.fillStyle = '#7c6cff';
+    s.ctx.fillRect(0, 0, W, H);
+    s.ctx.restore();
     ctx.save();
-    ctx.globalAlpha = 0.18;
-    ctx.fillStyle = '#7c6cff';
+    ctx.globalAlpha = 0.42;
     ctx.drawImage(s.cv, 0, 0);
     ctx.restore();
     // 1px rim: shift the mask in four directions and keep only what is not covered
@@ -300,17 +323,20 @@
       out = A;
     }
 
-    if (G.Core.hasSelection()) {
-      const M = scratch('M', W, H);
-      M.ctx.clearRect(0, 0, W, H);
-      M.ctx.drawImage(out.cv, 0, 0);
-      M.ctx.globalCompositeOperation = 'destination-in';
-      maskInto(M.ctx, W, H);
-      M.ctx.globalCompositeOperation = 'source-over';
-      ctx.drawImage(L.cv, 0, 0);
-      ctx.drawImage(M.cv, 0, 0);
-    } else {
-      ctx.drawImage(out.cv, 0, 0);
+    ctx.drawImage(L.cv, 0, 0);
+    if (out !== L) {
+      if (G.Core.hasSelection()) {
+        // the selection limits the colour adjustment, never the layer pixels
+        const M = scratch('M', W, H);
+        M.ctx.clearRect(0, 0, W, H);
+        M.ctx.drawImage(out.cv, 0, 0);
+        M.ctx.globalCompositeOperation = 'destination-in';
+        maskInto(M.ctx, W, H);
+        M.ctx.globalCompositeOperation = 'source-over';
+        ctx.drawImage(M.cv, 0, 0);
+      } else {
+        ctx.drawImage(out.cv, 0, 0);
+      }
     }
 
     drawAnn(ctx, W / S.crop.w);
@@ -357,7 +383,7 @@
     if (wr) wr.classList.toggle('zoomed', zoomed);
     S.viewScale = pxW / ow;
     const ctx = cv.getContext('2d');
-    drawAll(ctx, pxW, pxH, { overlay: G.UI && G.UI.panel === 'select' });
+    drawAll(ctx, pxW, pxH, { overlay: (G.UI && G.UI.panel === 'select') || G.Core.hasSelection() });
     if (G.UI && G.UI.afterRender) G.UI.afterRender();
   }
 
@@ -384,5 +410,5 @@
     return cv;
   }
 
-  G.Render = { preview, drawPreview, drawAll, toBlob, canvasOfSize, filterString, coverFactor, stageTransform, compositeLayers, drawStrokes, drawSource, releaseScratch, drawSelOverlay };
+  G.Render = { preview, drawPreview, drawAll, toBlob, canvasOfSize, filterString, coverFactor, stageTransform, compositeLayers, compositeOriented, drawStrokes, drawSource, releaseScratch, drawSelOverlay };
 })(window);
