@@ -94,7 +94,8 @@
     const tools = {
       crop: G.Panels.cropPanel, straighten: G.Panels.straightenPanel, resize: G.Panels.resizePanel,
       adjust: G.Panels.adjustPanel, filters: G.Panels.filtersPanel, text: G.Panels.textPanel,
-      draw: G.Panels.drawPanel, shapes: G.Panels.shapesPanel, detail: G.Panels.detailPanel
+      draw: G.Panels.drawPanel, shapes: G.Panels.shapesPanel, detail: G.Panels.detailPanel,
+      layers: G.Panels.layersPanel, retouch: G.Panels.retouchPanel, zoom: G.Panels.zoomPanel
     };
     $$('.tool').forEach(b => b.onclick = () => {
       if (!S.img) { openFilePicker(); return; }
@@ -150,7 +151,7 @@
       else if (e.key === 'Escape') { if (G.UI.panel) G.Panels.close(); }
     });
 
-    G.Tools.bindCanvas();
+    G.Tools.bindAll ? G.Tools.bindAll() : G.Tools.bindCanvas();
     G.Core.updateHistBtns();
 
     if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
