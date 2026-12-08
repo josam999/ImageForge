@@ -17,6 +17,12 @@
     shadow: true,
     erase: false,
     fill: false,
+    retouch: 'clone',
+    strength: 30,
+    srcPoint: null,
+    cloneOffset: null,
+    pendingSource: false,
+    opacity: 1,
     ratio: 'free',
     editingTextId: null
   };
@@ -350,23 +356,43 @@
   function drawPanel() {
     const html = open('draw', 'رسم', `
       <div class="row"><span class="lbl">حجم الفرشاة</span><input type="range" id="sl_br" min="1" max="60" step="1" value="${UI.brush}"><b id="sl_br_v" style="font-size:12px">${UI.brush}</b></div>
+      <div class="row"><span class="lbl">قوة</span><input type="range" id="sl_op" min="5" max="100" step="1" value="${Math.round((UI.opacity == null ? 1 : UI.opacity) * 100)}"><b id="sl_op_v" style="font-size:12px">${Math.round((UI.opacity == null ? 1 : UI.opacity) * 100)}</b></div>
       <div class="row"><span class="lbl">اللون</span><input type="color" id="drColor" value="${UI.color}">
         <button class="chip ${UI.erase ? 'on' : ''}" id="drErase">ممحاة</button></div>
-      <div class="grid3" style="margin-top:8px">
-        <button class="ctl" id="drUndo">امسح آخر خط</button>
-        <button class="ctl" id="drClear">امسح الكل</button>
-      </div>
-      <p class="hint">الرسم على طبقة فوق الصورة — مش بيلمس الأصل.</p>`);
+      <p class="hint">الرسم بيروح على الطبقة المحددة. لو الطبقة الأصلية محددة، بيعمل طبقة جديدة فوقها.</p>`);
     bindSlider('br', v => { UI.brush = v; }, v => Math.round(v));
+    bindSlider('op', v => { UI.opacity = v / 100; }, v => Math.round(v));
     html.querySelector('#drColor').oninput = e => UI.color = e.target.value;
     html.querySelector('#drErase').onclick = e => { UI.erase = !UI.erase; e.currentTarget.classList.toggle('on', UI.erase); };
-    html.querySelector('#drUndo').onclick = () => {
-      for (let i = S.ann.length - 1; i >= 0; i--) if (S.ann[i].type === 'stroke') { S.ann.splice(i, 1); break; }
-      G.Core.push(); G.Render.preview();
+  }
+
+  /* ---------------- retouch: clone, heal, dodge, burn ---------------- */
+  function retouchPanel() {
+    const html = open('retouch', 'ترميم وإضاءة', `
+      <div class="grid4">
+        ${[['clone', 'ختم'], ['heal', 'معالجة'], ['dodge', 'تفتيح'], ['burn', 'تغميق']]
+        .map(([k, n]) => `<button class="ctl ${UI.retouch === k ? 'on' : ''}" data-r="${k}">${n}</button>`).join('')}
+      </div>
+      <div class="row"><span class="lbl">حجم الفرشاة</span><input type="range" id="sl_rb" min="4" max="80" step="1" value="${UI.brush}"><b id="sl_rb_v" style="font-size:12px">${UI.brush}</b></div>
+      <div class="row"><span class="lbl">القوة</span><input type="range" id="sl_st" min="5" max="100" step="1" value="${UI.strength || 30}"><b id="sl_st_v" style="font-size:12px">${UI.strength || 30}</b></div>
+      <div class="grid2" style="margin-top:6px">
+        <button class="btn ghost" id="rtSource">${UI.srcPoint ? 'المصدر متحدد ✓' : 'حدد المصدر'}</button>
+        <button class="btn ghost" id="rtReset">مسح المصدر</button>
+      </div>
+      <p class="hint">الختم والمعالجة بياخدوا من نقطة المصدر: دوس "حدد المصدر" وبعدها دوس على الصورة عند المكان اللي عايز تنسخ منه. التفتيح والتغميق بيرفعوا ويوطّوا الإضاءة في الطبقة نفسها.</p>`);
+    html.querySelectorAll('[data-r]').forEach(b => b.onclick = () => {
+      UI.retouch = b.dataset.r;
+      html.querySelectorAll('[data-r]').forEach(x => x.classList.toggle('on', x === b));
+    });
+    bindSlider('rb', v => { UI.brush = v; }, v => Math.round(v));
+    bindSlider('st', v => { UI.strength = v; }, v => Math.round(v));
+    html.querySelector('#rtSource').onclick = () => {
+      UI.pendingSource = true;
+      G.Core.toast('دوس على الصورة عند المصدر');
     };
-    html.querySelector('#drClear').onclick = () => {
-      S.ann = S.ann.filter(a => a.type !== 'stroke');
-      G.Core.push(); G.Render.preview();
+    html.querySelector('#rtReset').onclick = () => {
+      UI.srcPoint = null; UI.cloneOffset = null;
+      G.Core.toast('المصدر اتمسح');
     };
   }
 
@@ -390,11 +416,140 @@
     html.querySelector('#shFill').onclick = e => { UI.fill = !UI.fill; e.currentTarget.classList.toggle('on', UI.fill); };
   }
 
+
+  /* ---------------- layers ---------------- */
+  const BLENDS = [
+    ['source-over', 'عادي'], ['multiply', 'ضرب'], ['screen', 'شاشة'], ['overlay', 'تراكب'],
+    ['darken', 'أغمق'], ['lighten', 'أفتح'], ['color-dodge', 'تفتيح لوني'], ['color-burn', 'تغميق لوني'],
+    ['hard-light', 'ضوء قوي'], ['soft-light', 'ضوء ناعم'], ['difference', 'فرق'], ['exclusion', 'استبعاد'],
+    ['hue', 'تدرج'], ['saturation', 'تشبع'], ['color', 'لون'], ['luminosity', 'إضاءة']
+  ];
+
+  function layersPanel() {
+    const html = open('layers', 'الطبقات', `
+      <div class="ly-list" id="lyList"></div>
+      <div class="grid3" style="margin-top:8px">
+        <button class="ctl" id="lyAdd"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>طبقة</button>
+        <button class="ctl" id="lyUp"><svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg>فوق</button>
+        <button class="ctl" id="lyDown"><svg viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></svg>تحت</button>
+      </div>
+      <div class="row"><label class="lbl" for="sl_lyop">شفافية<b id="sl_lyop_v">100</b></label>
+        <input type="range" id="sl_lyop" min="0" max="100" step="1" value="100"></div>
+      <div class="row"><span class="lbl">دمج</span>
+        <select class="num" id="lyBlend">${BLENDS.map(([v, n]) => `<option value="${v}">${n}</option>`).join('')}</select></div>
+      <div class="grid2" style="margin-top:6px">
+        <button class="btn ghost" id="lyRename">اسم الطبقة</button>
+        <button class="btn ghost" id="lyDel">امسح الطبقة</button>
+      </div>`);
+    renderLyList(html);
+    const op = html.querySelector('#sl_lyop');
+    const opv = html.querySelector('#sl_lyop_v');
+    const sync = () => {
+      const l = G.Core.activeLayer();
+      if (!l) return;
+      op.value = Math.round(l.opacity * 100);
+      opv.textContent = Math.round(l.opacity * 100);
+      html.querySelector('#lyBlend').value = l.blend || 'source-over';
+    };
+    sync();
+    op.addEventListener('input', () => {
+      const l = G.Core.activeLayer(); if (!l) return;
+      l.opacity = parseFloat(op.value) / 100;
+      opv.textContent = Math.round(l.opacity * 100);
+      G.Render.preview();
+    });
+    op.addEventListener('change', () => G.Core.push());
+    html.querySelector('#lyBlend').onchange = (e) => {
+      const l = G.Core.activeLayer(); if (!l) return;
+      l.blend = e.target.value;
+      G.Core.push(); G.Render.preview();
+    };
+    html.querySelector('#lyAdd').onclick = () => {
+      G.Core.addLayer();
+      G.Core.push(); renderLyList(html); sync(); G.Render.preview();
+      G.Core.toast('طبقة جديدة فوق الحالية');
+    };
+    html.querySelector('#lyUp').onclick = () => {
+      if (G.Core.moveLayer(G.Core.S.activeId, 1)) { G.Core.push(); renderLyList(html); G.Render.preview(); }
+    };
+    html.querySelector('#lyDown').onclick = () => {
+      if (G.Core.moveLayer(G.Core.S.activeId, -1)) { G.Core.push(); renderLyList(html); G.Render.preview(); }
+    };
+    html.querySelector('#lyRename').onclick = () => {
+      const l = G.Core.activeLayer(); if (!l) return;
+      const n = prompt('اسم الطبقة', l.name);
+      if (!n) return;
+      l.name = n.trim();
+      G.Core.push(); renderLyList(html);
+    };
+    html.querySelector('#lyDel').onclick = () => {
+      const l = G.Core.activeLayer(); if (!l) return;
+      if (!G.Core.deleteLayer(l.id)) { G.Core.toast('لازم تفضل طبقة واحدة على الأقل'); return; }
+      G.Core.push(); renderLyList(html); sync(); G.Render.preview();
+    };
+  }
+
+  function renderLyList(html) {
+    const box = html.querySelector('#lyList');
+    const S = G.Core.S;
+    box.innerHTML = S.layers.slice().reverse().map(l => `
+      <div class="ly-row ${l.id === S.activeId ? 'on' : ''}" data-l="${l.id}">
+        <button class="ly-eye ${l.visible ? '' : 'off'}" data-eye="${l.id}" title="إظهار/إخفاء">${l.visible ? '👁' : '🚫'}</button>
+        <span class="ly-name">${escapeHtml(l.name)}${l.kind === 'base' ? ' <i>(الأصل)</i>' : ''}</span>
+        <span class="ly-meta">${Math.round(l.opacity * 100)}%</span>
+      </div>`).join('');
+    box.querySelectorAll('.ly-row').forEach(row => row.onclick = (e) => {
+      if (e.target.closest('[data-eye]')) return;
+      G.Core.S.activeId = row.dataset.l;
+      renderLyList(html);
+      const l = G.Core.activeLayer();
+      html.querySelector('#sl_lyop').value = Math.round(l.opacity * 100);
+      html.querySelector('#sl_lyop_v').textContent = Math.round(l.opacity * 100);
+      html.querySelector('#lyBlend').value = l.blend || 'source-over';
+      G.Render.preview();
+    });
+    box.querySelectorAll('[data-eye]').forEach(b => b.onclick = (e) => {
+      e.stopPropagation();
+      const l = G.Core.S.layers.find(x => x.id === b.dataset.eye);
+      l.visible = !l.visible;
+      G.Core.push(); renderLyList(html); G.Render.preview();
+    });
+  }
+
+  function escapeHtml(t) {
+    return String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  }
+
   function syncFromState() {
     if (!UI.panel) return;
     const map = { adjust: adjustPanel, filters: filtersPanel, detail: detailPanel, resize: resizePanel, straighten: straightenPanel, shapes: shapesPanel, draw: drawPanel, text: textPanel };
     // panels rebuild only on demand; sliders already reflect their own value
   }
 
-  G.Panels = { cropPanel, straightenPanel, resizePanel, adjustPanel, detailPanel, filtersPanel, textPanel, drawPanel, shapesPanel, close, syncFromState, fontSizePx, applyFilter, open };
+  function zoomPanel() {
+    const z = Math.round((G.Core.S.view.zoom || 1) * 100);
+    const html = open('zoom', 'تكبير وتحريك', `
+      <div class="grid4">
+        <button class="ctl" data-z="1">100%</button>
+        <button class="ctl" data-z="2">200%</button>
+        <button class="ctl" data-z="4">400%</button>
+        <button class="ctl" data-z="0.5">½</button>
+      </div>
+      <div class="row"><label class="lbl" for="sl_zm">تكبير<b id="sl_zm_v">${z}%</b></label>
+        <input type="range" id="sl_zm" min="100" max="800" step="10" value="${Math.max(100, z)}"></div>
+      <p class="hint">اسحب بإصبعين للتحريك، وقرّب/بعّد بإصبعين للتكبير. الفرشاة والقلم بيشتغلوا عادي وقت التكبير.</p>`);
+    const sl = html.querySelector('#sl_zm');
+    sl.addEventListener('input', () => {
+      html.querySelector('#sl_zm_v').textContent = sl.value + '%';
+      G.Tools.setZoom(sl.value / 100);
+    });
+    html.querySelectorAll('[data-z]').forEach(b => b.onclick = () => {
+      const v = parseFloat(b.dataset.z);
+      G.Tools.setZoom(v < 1 ? 1 : v);
+      sl.value = Math.max(100, Math.round(v * 100));
+      html.querySelector('#sl_zm_v').textContent = sl.value + '%';
+    });
+  }
+
+  G.Panels = { cropPanel, straightenPanel, resizePanel, adjustPanel, detailPanel, filtersPanel, textPanel, drawPanel, shapesPanel, layersPanel, retouchPanel, zoomPanel, close, syncFromState, fontSizePx, applyFilter, open };
 })(window);
