@@ -1,11 +1,29 @@
-/* ImageForge — the render pipeline. One function draws the whole document at any
-   resolution, so the preview and the export can never drift apart. */
+/* ImageForge — the render pipeline: layers, then colour, then annotations.
+   One function draws the whole document at any resolution, so the preview and
+   the export can never drift apart. */
 (function (G) {
   'use strict';
   const { S, oriented, outSize } = G.Core;
   const clamp = G.clamp;
   const RAD = Math.PI / 180;
 
+  /* ---------- scratch canvases ---------- */
+  function scratch(name, W, H) {
+    const key = '_sc_' + name;
+    let o = scratch[key];
+    if (!o) o = scratch[key] = { cv: document.createElement('canvas'), ctx: null };
+    if (o.cv.width !== W || o.cv.height !== H) { o.cv.width = W; o.cv.height = H; o.ctx = null; }
+    if (!o.ctx) o.ctx = o.cv.getContext('2d', { willReadFrequently: name === 'A' });
+    return o;
+  }
+  function releaseScratch() {
+    ['L', 'A', 'M', 'S'].forEach(n => {
+      const o = scratch['_sc_' + n];
+      if (o) { o.cv.width = 0; o.cv.height = 0; o.ctx = null; }
+    });
+  }
+
+  /* ---------- colour ---------- */
   function filterString(adj, pxScale) {
     const parts = [];
     const bright = (adj.brightness / 100) * (1 + adj.exposure / 150);
@@ -24,7 +42,24 @@
     return Math.max(c + s * (h / w), c + s * (w / h));
   }
 
-  function drawOriented(ctx) {
+  /* maps oriented image space -> document space (crop + straighten + flips) */
+  function stageTransform(ctx, W, H) {
+    const o = oriented();
+    const c = S.crop;
+    const sx = W / c.w, sy = H / c.h;
+    const k = coverFactor(S.angle, c.w, c.h);
+    ctx.translate(W / 2, H / 2);
+    ctx.rotate(S.angle * RAD);
+    ctx.scale(sx * k, sy * k);
+    ctx.translate(-(c.x + c.w / 2), -(c.y + c.h / 2));
+    if (S.flipH || S.flipV) {
+      ctx.translate(o.w / 2, o.h / 2);
+      ctx.scale(S.flipH ? -1 : 1, S.flipV ? -1 : 1);
+      ctx.translate(-o.w / 2, -o.h / 2);
+    }
+  }
+
+  function drawSource(ctx) {
     const o = oriented();
     ctx.save();
     switch (S.rot90 & 3) {
@@ -36,63 +71,96 @@
     ctx.restore();
   }
 
-  /* draws base image + colour work at W×H output pixels */
-  function drawBase(ctx, W, H) {
-    const o = oriented();
-    const c = S.crop;
-    const sx = W / c.w, sy = H / c.h;
-    const k = coverFactor(S.angle, c.w, c.h);
-    const adj = S.adj;
-
+  function drawStrokes(ctx, strokes) {
+    if (!strokes || !strokes.length) return;
     ctx.save();
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = 'high';
-    ctx.filter = filterString(adj, sx);
-    ctx.translate(W / 2, H / 2);
-    ctx.rotate(S.angle * RAD);
-    ctx.scale(sx * k, sy * k);
-    ctx.translate(-(c.x + c.w / 2), -(c.y + c.h / 2));
-    if (S.flipH || S.flipV) {
-      ctx.translate(o.w / 2, o.h / 2);
-      ctx.scale(S.flipH ? -1 : 1, S.flipV ? -1 : 1);
-      ctx.translate(-o.w / 2, -o.h / 2);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    for (const a of strokes) {
+      if (!a.pts || a.pts.length < 1) continue;
+      ctx.save();
+      ctx.globalCompositeOperation = a.erase ? 'destination-out' : 'source-over';
+      ctx.strokeStyle = a.color;
+      ctx.lineWidth = a.width;
+      ctx.globalAlpha = a.alpha == null ? 1 : a.alpha;
+      ctx.beginPath();
+      ctx.moveTo(a.pts[0][0], a.pts[0][1]);
+      if (a.pts.length === 2) ctx.lineTo(a.pts[1][0], a.pts[1][1]);
+      else {
+        for (let i = 1; i < a.pts.length - 1; i++) {
+          const mx = (a.pts[i][0] + a.pts[i + 1][0]) / 2;
+          const my = (a.pts[i][1] + a.pts[i + 1][1]) / 2;
+          ctx.quadraticCurveTo(a.pts[i][0], a.pts[i][1], mx, my);
+        }
+        const last = a.pts[a.pts.length - 1];
+        ctx.lineTo(last[0], last[1]);
+      }
+      ctx.stroke();
+      ctx.restore();
     }
-    drawOriented(ctx);
     ctx.restore();
+  }
 
-    // temperature: a warm/cool wash over the picture
+  /* ---------- layers ---------- */
+  function compositeLayers(ctx, W, H) {
+    ctx.clearRect(0, 0, W, H);
+    if (!S.img || !S.crop) return;
+    for (const l of S.layers) {
+      if (!l.visible || l.opacity <= 0.001) continue;
+      ctx.save();
+      ctx.globalAlpha = l.opacity;
+      ctx.globalCompositeOperation = l.blend || 'source-over';
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      stageTransform(ctx, W, H);
+      if (l.kind === 'base') drawSource(ctx);
+      else {
+        const cv = S.canvases[l.id];
+        if (cv) ctx.drawImage(cv, 0, 0);
+      }
+      drawStrokes(ctx, l.strokes);
+      ctx.restore();
+    }
+  }
+
+  /* ---------- adjustments applied to the composite ---------- */
+  function applyAdjust(srcCtx, dstCtx, W, H) {
+    const adj = S.adj;
+    const sx = W / S.crop.w;
+    dstCtx.clearRect(0, 0, W, H);
+    dstCtx.save();
+    dstCtx.filter = filterString(adj, sx);
+    dstCtx.drawImage(srcCtx.canvas, 0, 0);
+    dstCtx.restore();
+
     const t = adj.temperature;
     if (t) {
-      ctx.save();
-      ctx.globalCompositeOperation = 'soft-light';
-      ctx.globalAlpha = Math.min(0.5, Math.abs(t) / 100 * 0.55);
-      ctx.fillStyle = t > 0 ? '#ff8a2b' : '#3d7bff';
-      ctx.fillRect(0, 0, W, H);
-      ctx.restore();
+      dstCtx.save();
+      dstCtx.globalCompositeOperation = 'soft-light';
+      dstCtx.globalAlpha = Math.min(0.5, Math.abs(t) / 100 * 0.55);
+      dstCtx.fillStyle = t > 0 ? '#ff8a2b' : '#3d7bff';
+      dstCtx.fillRect(0, 0, W, H);
+      dstCtx.restore();
     }
-
-    // the active recipe's tint
     const rec = G.Presets.get(S.filterId);
     if (rec && rec.tint) {
-      ctx.save();
-      ctx.globalCompositeOperation = 'soft-light';
-      ctx.globalAlpha = rec.tint.alpha || 0.1;
-      ctx.fillStyle = rec.tint.color;
-      ctx.fillRect(0, 0, W, H);
-      ctx.restore();
+      dstCtx.save();
+      dstCtx.globalCompositeOperation = 'soft-light';
+      dstCtx.globalAlpha = rec.tint.alpha || 0.1;
+      dstCtx.fillStyle = rec.tint.color;
+      dstCtx.fillRect(0, 0, W, H);
+      dstCtx.restore();
     }
-
-    if (adj.sharpen > 0.5) sharpen(ctx, W, H, adj.sharpen);
-
+    if (adj.sharpen > 0.5) sharpen(dstCtx, W, H, adj.sharpen);
     if (adj.vignette > 0.5) {
-      const g = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.28, W / 2, H / 2, Math.max(W, H) * 0.72);
+      const g = dstCtx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.28, W / 2, H / 2, Math.max(W, H) * 0.72);
       g.addColorStop(0, 'rgba(0,0,0,0)');
       g.addColorStop(1, 'rgba(0,0,0,' + (adj.vignette / 100 * 0.85).toFixed(3) + ')');
-      ctx.save();
-      ctx.globalCompositeOperation = 'multiply';
-      ctx.fillStyle = g;
-      ctx.fillRect(0, 0, W, H);
-      ctx.restore();
+      dstCtx.save();
+      dstCtx.globalCompositeOperation = 'multiply';
+      dstCtx.fillStyle = g;
+      dstCtx.fillRect(0, 0, W, H);
+      dstCtx.restore();
     }
   }
 
@@ -117,7 +185,25 @@
     ctx.putImageData(img, 0, 0);
   }
 
-  /* annotations live in output pixels of the document */
+  function adjustmentsAreIdentity() {
+    const a = S.adj;
+    const rec = G.Presets.get(S.filterId);
+    return a.brightness === 100 && a.contrast === 100 && a.exposure === 0 && a.saturation === 100 &&
+      a.temperature === 0 && a.hue === 0 && a.blur === 0 && a.sharpen === 0 && a.vignette === 0 &&
+      (!rec || !rec.tint);
+  }
+
+  /* ---------- selection mask into document space ---------- */
+  function maskInto(ctx, W, H) {
+    if (!G.Core.hasSelection()) return false;
+    ctx.save();
+    stageTransform(ctx, W, H);
+    ctx.drawImage(S.sel.canvas, 0, 0);
+    ctx.restore();
+    return true;
+  }
+
+  /* ---------- annotations (text / shapes, document space) ---------- */
   function drawAnn(ctx, s) {
     if (!S.ann.length) return;
     ctx.save();
@@ -126,25 +212,7 @@
     ctx.lineJoin = 'round';
     for (const a of S.ann) {
       ctx.save();
-      if (a.type === 'stroke') {
-        if (!a.pts || a.pts.length < 2) { ctx.restore(); continue; }
-        ctx.globalCompositeOperation = a.erase ? 'destination-out' : 'source-over';
-        ctx.strokeStyle = a.color;
-        ctx.lineWidth = a.width;
-        ctx.beginPath();
-        ctx.moveTo(a.pts[0][0], a.pts[0][1]);
-        if (a.pts.length === 2) ctx.lineTo(a.pts[1][0], a.pts[1][1]);
-        else {
-          for (let i = 1; i < a.pts.length - 1; i++) {
-            const mx = (a.pts[i][0] + a.pts[i + 1][0]) / 2;
-            const my = (a.pts[i][1] + a.pts[i + 1][1]) / 2;
-            ctx.quadraticCurveTo(a.pts[i][0], a.pts[i][1], mx, my);
-          }
-          const last = a.pts[a.pts.length - 1];
-          ctx.lineTo(last[0], last[1]);
-        }
-        ctx.stroke();
-      } else if (a.type === 'rect' || a.type === 'ellipse') {
+      if (a.type === 'rect' || a.type === 'ellipse') {
         const x = Math.min(a.x1, a.x2), y = Math.min(a.y1, a.y2);
         const w = Math.abs(a.x2 - a.x1), h = Math.abs(a.y2 - a.y1);
         ctx.strokeStyle = a.color; ctx.lineWidth = a.width;
@@ -172,7 +240,7 @@
         ctx.textBaseline = 'top';
         ctx.direction = 'rtl';
         const lines = String(a.text).split('\n');
-        let lh = a.size * 1.25;
+        const lh = a.size * 1.25;
         lines.forEach((line, i) => {
           if (a.shadow) {
             ctx.save();
@@ -189,11 +257,64 @@
     ctx.restore();
   }
 
-  function drawAll(ctx, W, H) {
+  /* ---------- selection overlay for the preview ---------- */
+  function drawSelOverlay(ctx, W, H) {
+    if (!G.Core.hasSelection()) return;
+    const s = scratch('S', W, H);
+    s.ctx.clearRect(0, 0, W, H);
+    maskInto(s.ctx, W, H);
+    // tint
+    ctx.save();
+    ctx.globalAlpha = 0.18;
+    ctx.fillStyle = '#7c6cff';
+    ctx.drawImage(s.cv, 0, 0);
+    ctx.restore();
+    // 1px rim: shift the mask in four directions and keep only what is not covered
+    const rim = scratch('R', W, H);
+    const r = rim.ctx;
+    r.clearRect(0, 0, W, H);
+    r.drawImage(s.cv, 0, 0);
+    r.globalCompositeOperation = 'destination-out';
+    r.drawImage(s.cv, 1, 0); r.drawImage(s.cv, -1, 0);
+    r.drawImage(s.cv, 0, 1); r.drawImage(s.cv, 0, -1);
+    r.globalCompositeOperation = 'source-over';
+    ctx.save();
+    ctx.globalAlpha = 0.9;
+    ctx.drawImage(rim.cv, 0, 0);
+    ctx.restore();
+  }
+
+  /* ---------- the whole document ---------- */
+  function drawAll(ctx, W, H, opts) {
+    opts = opts || {};
     ctx.clearRect(0, 0, W, H);
     if (!S.img || !S.crop) return;
-    drawBase(ctx, W, H);
+
+    const L = scratch('L', W, H);
+    compositeLayers(L.ctx, W, H);
+
+    let out = L;
+    if (!adjustmentsAreIdentity()) {
+      const A = scratch('A', W, H);
+      applyAdjust(L.ctx, A.ctx, W, H);
+      out = A;
+    }
+
+    if (G.Core.hasSelection()) {
+      const M = scratch('M', W, H);
+      M.ctx.clearRect(0, 0, W, H);
+      M.ctx.drawImage(out.cv, 0, 0);
+      M.ctx.globalCompositeOperation = 'destination-in';
+      maskInto(M.ctx, W, H);
+      M.ctx.globalCompositeOperation = 'source-over';
+      ctx.drawImage(L.cv, 0, 0);
+      ctx.drawImage(M.cv, 0, 0);
+    } else {
+      ctx.drawImage(out.cv, 0, 0);
+    }
+
     drawAnn(ctx, W / S.crop.w);
+    if (opts.overlay) drawSelOverlay(ctx, W, H);
   }
 
   /* ---------- preview ---------- */
@@ -217,10 +338,11 @@
     const availH = Math.max(80, stage.clientHeight - 16);
     const fit = Math.min(availW / ow, availH / oh);
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const cssW = Math.max(40, Math.round(ow * fit));
-    const cssH = Math.max(40, Math.round(oh * fit));
+    const zoom = S.view.zoom || 1;
+    const cssW = Math.max(40, Math.round(ow * fit * zoom));
+    const cssH = Math.max(40, Math.round(oh * fit * zoom));
     let pxW = Math.round(cssW * dpr), pxH = Math.round(cssH * dpr);
-    const maxPx = 2000;
+    const maxPx = 2200;
     if (Math.max(pxW, pxH) > maxPx) {
       const k = maxPx / Math.max(pxW, pxH);
       pxW = Math.round(pxW * k); pxH = Math.round(pxH * k);
@@ -228,9 +350,14 @@
     if (cv.width !== pxW || cv.height !== pxH) { cv.width = pxW; cv.height = pxH; }
     cv.style.width = cssW + 'px';
     cv.style.height = cssH + 'px';
+    const zoomed = zoom > 1.01;
+    cv.style.maxWidth = zoomed ? 'none' : '';
+    cv.style.maxHeight = zoomed ? 'none' : '';
+    const wr = document.getElementById('canvasWrap');
+    if (wr) wr.classList.toggle('zoomed', zoomed);
     S.viewScale = pxW / ow;
     const ctx = cv.getContext('2d');
-    drawAll(ctx, pxW, pxH);
+    drawAll(ctx, pxW, pxH, { overlay: G.UI && G.UI.panel === 'select' });
     if (G.UI && G.UI.afterRender) G.UI.afterRender();
   }
 
@@ -241,11 +368,14 @@
     cv.width = w; cv.height = h;
     const ctx = cv.getContext('2d');
     drawAll(ctx, w, h);
-    return await new Promise((res, rej) => {
+    const res = await new Promise((resolve, reject) => {
       try {
-        cv.toBlob(b => b ? res({ blob: b, w, h }) : rej(new Error('toBlob failed')), type, quality);
-      } catch (e) { rej(e); }
+        cv.toBlob(b => b ? resolve({ blob: b, w, h }) : reject(new Error('toBlob failed')), type, quality);
+      } catch (e) { reject(e); }
     });
+    cv.width = 0; cv.height = 0;
+    releaseScratch();
+    return res;
   }
 
   function canvasOfSize(w, h) {
@@ -254,5 +384,5 @@
     return cv;
   }
 
-  G.Render = { preview, drawPreview, drawAll, toBlob, canvasOfSize, filterString, coverFactor };
+  G.Render = { preview, drawPreview, drawAll, toBlob, canvasOfSize, filterString, coverFactor, stageTransform, compositeLayers, drawStrokes, drawSource, releaseScratch, drawSelOverlay };
 })(window);
