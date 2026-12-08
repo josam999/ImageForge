@@ -1,7 +1,7 @@
 // ImageForge service worker: offline-first, but it never pins an old version.
 // Assets are served from the cache and refreshed in the background, so a new
 // deploy shows up on the next load without the user clearing anything.
-const CACHE = 'imageforge-v15';
+const CACHE = 'imageforge-v16';
 const FILES = ['./', './index.html', './style.css', './presets.js', './core.js',
   './render.js', './tools.js', './panels.js', './camera.js', './app.js',
   './manifest.webmanifest', './icon.svg'];
