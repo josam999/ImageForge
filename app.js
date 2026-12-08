@@ -99,6 +99,7 @@
       layers: G.Panels.layersPanel, select: G.Panels.selectPanel, retouch: G.Panels.retouchPanel, zoom: G.Panels.zoomPanel
     };
     $$('.tool').forEach(b => b.onclick = () => {
+      if (!b.dataset.tool) return;
       if (!S.img) { openFilePicker(); return; }
       const t = b.dataset.tool;
       if (G.UI.panel === t) { G.Panels.close(); return; }
@@ -106,6 +107,7 @@
       tools[t]();
     });
 
+    $('#lensLink').onclick = () => { location.href = 'lens.html'; };
     $('#btnOpen').onclick = openFilePicker;
     $('#btnCamera2').onclick = () => G.Cam.open();
     $('#btnCamera').onclick = () => G.Cam.open();
@@ -154,10 +156,27 @@
 
     G.Tools.bindAll ? G.Tools.bindAll() : G.Tools.bindCanvas();
     G.Core.updateHistBtns();
+    takeLensHandoff();
 
     if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
       navigator.serviceWorker.register('sw.js').catch(() => {});
     }
+  }
+
+  /* a photo shot on lens.html arrives here as a data URL in sessionStorage */
+  function takeLensHandoff() {
+    let data = null;
+    try { data = sessionStorage.getItem('forge_lens'); } catch (e) { return; }
+    if (!data) return;
+    try { sessionStorage.removeItem('forge_lens'); } catch (e) {}
+    G.Core.busy(true, 'بفتح صورة العدسة…');
+    fetch(data).then(r => r.blob()).then(blob => {
+      G.Core.busy(false);
+      handleFiles([new File([blob], 'lens.jpg', { type: blob.type || 'image/jpeg' })]);
+    }).catch(() => {
+      G.Core.busy(false);
+      G.Core.toast('مش قادر أفتح صورة العدسة');
+    });
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
