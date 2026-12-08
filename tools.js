@@ -625,10 +625,9 @@
           G.UI.cloneOffset = { dx: G.UI.srcPoint.x - op.x, dy: G.UI.srcPoint.y - op.y };
         }
         drag.last = { x: op.x - 0.01, y: op.y };
+        drag.pending = true;   // the first dab waits: a long press turns into the frame instead
         if (!G.UI.cloneOffset && (drag.tool === 'clone' || drag.tool === 'heal')) {
           G.Core.toast('دوس "حدد المصدر" الأول وبعدين دوس على مكان المصدر');
-        } else {
-          strokeTo(l, drag.last, op);
         }
         G.Render.preview();
         ev.preventDefault();
@@ -667,6 +666,7 @@
         if ((drag.tool === 'clone' || drag.tool === 'heal') && G.UI.srcPoint) {
           G.UI.cloneOffset = { dx: G.UI.srcPoint.x - op.x, dy: G.UI.srcPoint.y - op.y };
         }
+        drag.pending = false;
         strokeTo(l, drag.last || op, op);
         drag.last = op;
         G.Render.preview();
@@ -702,6 +702,18 @@
 
     const end = () => {
       if (!drag) return;
+      if (drag.mode === 'paint' && drag.pending) {
+        const l = S.layers.find(x => x.id === drag.id);
+        if (l) {
+          const from = drag.last, to = { x: drag.last.x + 0.02, y: drag.last.y };
+          drag.pending = false;
+          strokeTo(l, from, to);
+          endPaint(l);
+          G.Render.preview();
+        }
+        drag = null;
+        return;
+      }
       if (drag.mode === 'select') {
         selCompose();
         const b = G.Core.maskBBox();
@@ -781,6 +793,8 @@
   window.addEventListener('resize', () => { T.refreshCrop(); G.Render.preview(); });
   window.addEventListener('orientationchange', () => setTimeout(() => { T.refreshCrop(); G.Render.preview(); }, 250));
 
+  T.cancelDrag = function () { drag = null; paintBase = null; };
+  T.getDrag = function () { return drag; };
   T.bindCanvas = bindCanvas;
   const _bindCanvas = bindCanvas;
   T.bindAll = function () { _bindCanvas(); bindZoom(); };
