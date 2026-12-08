@@ -115,11 +115,11 @@
       stageTransform(ctx, W, H);
       const mk = (l.mask && l.maskOn !== false) ? G.Core.maskFor(l.id) : null;
       const tf = l.tf;
-      if (tf && (tf.x || tf.y || tf.s !== 1 || tf.rot)) {
+      if (tf && (tf.x || tf.y || tf.s !== 1 || tf.rot || tf.fx === -1 || tf.fy === -1)) {
         const o = oriented();
         ctx.translate(o.w / 2 + tf.x, o.h / 2 + tf.y);
         ctx.rotate(tf.rot * Math.PI / 180);
-        ctx.scale(tf.s, tf.s);
+        ctx.scale(tf.s * (tf.fx || 1), tf.s * (tf.fy || 1));
         ctx.translate(-o.w / 2, -o.h / 2);
       }
       if (l.kind === 'base' || mk) {
@@ -159,11 +159,11 @@
       ctx.globalCompositeOperation = l.blend || 'source-over';
       const mk = (l.mask && l.maskOn !== false) ? G.Core.maskFor(l.id) : null;
       const tf = l.tf;
-      if (tf && (tf.x || tf.y || tf.s !== 1 || tf.rot)) {
+      if (tf && (tf.x || tf.y || tf.s !== 1 || tf.rot || tf.fx === -1 || tf.fy === -1)) {
         const o = oriented();
         ctx.translate(o.w / 2 + tf.x, o.h / 2 + tf.y);
         ctx.rotate(tf.rot * Math.PI / 180);
-        ctx.scale(tf.s, tf.s);
+        ctx.scale(tf.s * (tf.fx || 1), tf.s * (tf.fy || 1));
         ctx.translate(-o.w / 2, -o.h / 2);
       }
       if (l.kind === 'base' || mk) {
