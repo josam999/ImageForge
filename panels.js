@@ -500,8 +500,9 @@
   /* ---------------- retouch: clone, heal, dodge, burn ---------------- */
   function retouchPanel() {
     const html = open('retouch', 'ترميم وإضاءة', `
-      <div class="grid4">
-        ${[['clone', 'ختم'], ['heal', 'معالجة'], ['dodge', 'تفتيح'], ['burn', 'تغميق']]
+      <div class="grid3">
+        ${[['clone', 'ختم'], ['heal', 'معالجة'], ['dodge', 'تفتيح'],
+           ['burn', 'تغميق'], ['soften', 'تنعيم'], ['sharpen', 'حدة']]
         .map(([k, n]) => `<button class="ctl ${UI.retouch === k ? 'on' : ''}" data-r="${k}">${n}</button>`).join('')}
       </div>
       <div class="row"><span class="lbl">حجم الفرشاة</span><input type="range" id="sl_rb" min="4" max="80" step="1" value="${UI.brush}"><b id="sl_rb_v" style="font-size:12px">${UI.brush}</b></div>
@@ -510,7 +511,7 @@
         <button class="btn ghost" id="rtSource">${UI.srcPoint ? 'المصدر متحدد ✓' : 'حدد المصدر'}</button>
         <button class="btn ghost" id="rtReset">مسح المصدر</button>
       </div>
-      <p class="hint">الختم والمعالجة بياخدوا من نقطة المصدر: دوس "حدد المصدر" وبعدها دوس على الصورة عند المكان اللي عايز تنسخ منه. التفتيح والتغميق بيرفعوا ويوطّوا الإضاءة في الطبقة نفسها.</p>`);
+      <p class="hint">الختم والمعالجة بياخدوا من نقطة المصدر: دوس "حدد المصدر" وبعدها دوس على الصورة عند المكان اللي عايز تنسخ منه. التفتيح والتغميق بيرفعوا ويوطّوا الإضاءة في الطبقة نفسها. التنعيم والحدة بيرسموا على المكان اللي تعدّي عليه الفرشاة بس، مش على الصورة كلها، وتراجع بضغطة واحدة لكل شخطة.</p>`);
     html.querySelectorAll('[data-r]').forEach(b => b.onclick = () => {
       UI.retouch = b.dataset.r;
       html.querySelectorAll('[data-r]').forEach(x => x.classList.toggle('on', x === b));
