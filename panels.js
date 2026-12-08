@@ -774,7 +774,7 @@
         <div class="row"><span class="lbl">لون ١</span><input type="color" id="grA" value="${UI.gradA || '#ff8a3d'}"></div>
         <div class="row"><span class="lbl">لون ٢</span><input type="color" id="grB" value="${UI.gradB || '#101828'}"></div>
       </div>
-      <div class="row"><span class="lbl">الشفافية</span><input type="range" id="sl_go" min="10" max="100" step="1" value="${UI.gradOpacity || 100}"><b id="sl_go_v" style="font-size:12px">${UI.gradOpacity || 100}</b></div>
+      <div class="row"><span class="lbl">الشفافية</span><input type="range" id="sl_go" min="10" max="100" step="1" value="${UI.gradOpacity || 60}"><b id="sl_go_v" style="font-size:12px">${UI.gradOpacity || 60}</b></div>
       <div class="grid2">
         <button class="ctl ${UI.gradRadial ? '' : 'on'}" data-g="linear">خطي</button>
         <button class="ctl ${UI.gradRadial ? 'on' : ''}" data-g="radial">دايري</button>
