@@ -487,11 +487,13 @@
   function drawPanel() {
     const html = open('draw', 'رسم', `
       <div class="row"><span class="lbl">حجم الفرشاة</span><input type="range" id="sl_br" min="1" max="60" step="1" value="${UI.brush}"><b id="sl_br_v" style="font-size:12px">${UI.brush}</b></div>
+      <div class="row"><span class="lbl">حدة الحرف</span><input type="range" id="sl_hd" min="0" max="100" step="1" value="${UI.hardness == null ? 100 : Math.round(UI.hardness * 100)}"><b id="sl_hd_v" style="font-size:12px">${UI.hardness == null ? 100 : Math.round(UI.hardness * 100)}</b></div>
       <div class="row"><span class="lbl">قوة</span><input type="range" id="sl_op" min="5" max="100" step="1" value="${Math.round((UI.opacity == null ? 1 : UI.opacity) * 100)}"><b id="sl_op_v" style="font-size:12px">${Math.round((UI.opacity == null ? 1 : UI.opacity) * 100)}</b></div>
       <div class="row"><span class="lbl">اللون</span><input type="color" id="drColor" value="${UI.color}">
         <button class="chip ${UI.erase ? 'on' : ''}" id="drErase">ممحاة</button></div>
       <p class="hint">الرسم بيروح على الطبقة المحددة. لو الطبقة الأصلية محددة، بيعمل طبقة جديدة فوقها.</p>`);
     bindSlider('br', v => { UI.brush = v; }, v => Math.round(v));
+    bindSlider('hd', v => { UI.hardness = v / 100; }, v => Math.round(v));
     bindSlider('op', v => { UI.opacity = v / 100; }, v => Math.round(v));
     html.querySelector('#drColor').oninput = e => UI.color = e.target.value;
     html.querySelector('#drErase').onclick = e => { UI.erase = !UI.erase; e.currentTarget.classList.toggle('on', UI.erase); };
@@ -571,6 +573,15 @@
         <input type="range" id="sl_lyop" min="0" max="100" step="1" value="100"></div>
       <div class="row"><span class="lbl">دمج</span>
         <select class="num" id="lyBlend">${BLENDS.map(([v, n]) => `<option value="${v}">${n}</option>`).join('')}</select></div>
+      <div class="grid3" id="lyBlendChips" style="margin-top:6px">${[['source-over', 'عادي'], ['multiply', 'ضرب'], ['screen', 'شاشة'], ['overlay', 'تراكب'], ['lighten', 'أفتح'], ['darken', 'أغمق']].map(([v, n]) => `<button class="chip" data-bl="${v}">${n}</button>`).join('')}</div>
+      <div class="grid2" style="margin-top:6px">
+        <button class="btn ghost" id="lyFlipH">اقلب أفقي</button>
+        <button class="btn ghost" id="lyFlipV">اقلب رأسي</button>
+      </div>
+      <div class="grid2" style="margin-top:6px">
+        <button class="btn ghost" id="lyRotL">لف ٩٠° شمال</button>
+        <button class="btn ghost" id="lyRotR">لف ٩٠° يمين</button>
+      </div>
       <div class="grid2" style="margin-top:6px">
         <button class="btn ghost" id="lyRename">اسم الطبقة</button>
         <button class="btn ghost" id="lyDel">امسح الطبقة</button>
@@ -586,13 +597,28 @@
     renderLyList(html);
     const op = html.querySelector('#sl_lyop');
     const opv = html.querySelector('#sl_lyop_v');
+    const chipEls = Array.from(html.querySelectorAll('[data-bl]'));
+    function syncChips() {
+      const l = G.Core.activeLayer();
+      const cur = (l && l.blend) || 'source-over';
+      chipEls.forEach((b) => b.classList.toggle('on', b.dataset.bl === cur));
+    }
     const sync = () => {
       const l = G.Core.activeLayer();
       if (!l) return;
       op.value = Math.round(l.opacity * 100);
       opv.textContent = Math.round(l.opacity * 100);
       html.querySelector('#lyBlend').value = l.blend || 'source-over';
+      syncChips();
     };
+    chipEls.forEach((b) => {
+      b.onclick = () => {
+        const l = G.Core.activeLayer(); if (!l) return;
+        l.blend = b.dataset.bl;
+        html.querySelector('#lyBlend').value = l.blend;
+        syncChips(); G.Core.push(); G.Render.preview();
+      };
+    });
     sync();
     op.addEventListener('input', () => {
       const l = G.Core.activeLayer(); if (!l) return;
@@ -604,7 +630,30 @@
     html.querySelector('#lyBlend').onchange = (e) => {
       const l = G.Core.activeLayer(); if (!l) return;
       l.blend = e.target.value;
+      syncChips();
       G.Core.push(); G.Render.preview();
+    };
+    /* per-layer flip and rotate: the frame transform already moves, scales and turns a layer */
+    const tfOf = (l) => { if (!l.tf) l.tf = { x: 0, y: 0, s: 1, rot: 0 }; return l.tf; };
+    html.querySelector('#lyFlipH').onclick = () => {
+      const l = G.Core.activeLayer(); if (!l) return;
+      const t = tfOf(l); t.fx = (t.fx || 1) * -1;
+      G.Core.push(); G.Render.preview(); G.Core.toast('الطبقة اتقلبت أفقي');
+    };
+    html.querySelector('#lyFlipV').onclick = () => {
+      const l = G.Core.activeLayer(); if (!l) return;
+      const t = tfOf(l); t.fy = (t.fy || 1) * -1;
+      G.Core.push(); G.Render.preview(); G.Core.toast('الطبقة اتقلبت رأسي');
+    };
+    html.querySelector('#lyRotL').onclick = () => {
+      const l = G.Core.activeLayer(); if (!l) return;
+      const t = tfOf(l); t.rot = ((t.rot || 0) - 90 + 180) % 360 - 180;
+      G.Core.push(); G.Render.preview(); G.Core.toast('الطبقة اتلفّت ٩٠° شمال');
+    };
+    html.querySelector('#lyRotR').onclick = () => {
+      const l = G.Core.activeLayer(); if (!l) return;
+      const t = tfOf(l); t.rot = ((t.rot || 0) + 90 + 180) % 360 - 180;
+      G.Core.push(); G.Render.preview(); G.Core.toast('الطبقة اتلفّت ٩٠° يمين');
     };
     html.querySelector('#lyAdd').onclick = () => {
       G.Core.addLayer();
