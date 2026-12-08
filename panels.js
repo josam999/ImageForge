@@ -19,6 +19,8 @@
     fill: false,
     retouch: 'clone',
     selTool: 'rect',
+    maskPaint: false,
+    maskErase: false,
     selMode: 'replace',
     tolerance: 24,
     strength: 30,
@@ -569,6 +571,14 @@
       <div class="grid2" style="margin-top:6px">
         <button class="btn ghost" id="lyRename">اسم الطبقة</button>
         <button class="btn ghost" id="lyDel">امسح الطبقة</button>
+      </div>
+      <div class="grid2" style="margin-top:6px">
+        <button class="btn ghost" id="lyMask">قناع من التحديد</button>
+        <button class="btn ghost" id="lyMaskOff">إخفاء/إظهار القناع</button>
+      </div>
+      <div class="grid2" style="margin-top:6px">
+        <button class="btn ghost" id="lyMaskPaint">ارسم على القناع</button>
+        <button class="btn ghost" id="lyMaskDel">امسح القناع</button>
       </div>`);
     renderLyList(html);
     const op = html.querySelector('#sl_lyop');
@@ -604,6 +614,36 @@
     html.querySelector('#lyDown').onclick = () => {
       if (G.Core.moveLayer(G.Core.S.activeId, -1)) { G.Core.push(); renderLyList(html); G.Render.preview(); }
     };
+    const maskBtn = html.querySelector('#lyMaskPaint');
+    if (maskBtn) maskBtn.classList.toggle('on', !!UI.maskPaint);
+    html.querySelector('#lyMask').onclick = () => {
+      const l = G.Core.activeLayer();
+      if (!l) return;
+      const had = G.Core.hasSelection();
+      G.Core.addMask(l.id, had);
+      G.Core.push(); renderLyList(html); G.Render.preview();
+      G.Core.toast(had ? 'القناع اتعمل من التحديد' : 'قناع أبيض — ارسم عليه بالأسود يخفي');
+    };
+    html.querySelector('#lyMaskOff').onclick = () => {
+      const l = G.Core.activeLayer();
+      if (!l || !l.mask) { G.Core.toast('مفيش قناع على الطبقة دي'); return; }
+      l.maskOn = l.maskOn === false;
+      G.Core.push(); renderLyList(html); G.Render.preview();
+    };
+    html.querySelector('#lyMaskPaint').onclick = (e) => {
+      const l = G.Core.activeLayer();
+      if (!l || !l.mask) { G.Core.toast('اعمل قناع الأول'); return; }
+      UI.maskPaint = !UI.maskPaint;
+      e.currentTarget.classList.toggle('on', UI.maskPaint);
+      G.Core.toast(UI.maskPaint ? 'الفرشاة بترسم على القناع (أسود يخفي)' : 'الفرشاة رجعت للصورة');
+    };
+    html.querySelector('#lyMaskDel').onclick = () => {
+      const l = G.Core.activeLayer();
+      if (!l || !l.mask) { G.Core.toast('مفيش قناع'); return; }
+      G.Core.removeMask(l.id);
+      UI.maskPaint = false;
+      G.Core.push(); renderLyList(html); G.Render.preview();
+    };
     html.querySelector('#lyRename').onclick = () => {
       const l = G.Core.activeLayer(); if (!l) return;
       const n = prompt('اسم الطبقة', l.name);
@@ -625,7 +665,7 @@
       <div class="ly-row ${l.id === S.activeId ? 'on' : ''}" data-l="${l.id}">
         <button class="ly-eye ${l.visible ? '' : 'off'}" data-eye="${l.id}" title="إظهار/إخفاء">${l.visible ? '👁' : '🚫'}</button>
         <span class="ly-name">${escapeHtml(l.name)}${l.kind === 'base' ? ' <i>(الأصل)</i>' : ''}</span>
-        <span class="ly-meta">${Math.round(l.opacity * 100)}%</span>
+        <span class="ly-meta">${l.mask ? (l.maskOn === false ? 'قناع مقفول' : 'قناع') + ' · ' : ''}${Math.round(l.opacity * 100)}%</span>
       </div>`).join('');
     box.querySelectorAll('.ly-row').forEach(row => row.onclick = (e) => {
       if (e.target.closest('[data-eye]')) return;
