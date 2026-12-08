@@ -159,8 +159,14 @@
   }
 
   /* ---------------- adjustments ---------------- */
+  function levelsOf(a) {
+    if (!a.levels) a.levels = { black: 0, white: 255, gamma: 1 };
+    return a.levels;
+  }
+
   function adjustPanel() {
     const a = S.adj;
+    const lv = levelsOf(a);
     const html = open('adjust', 'تعديل الألوان', `
       ${slider('سطوع', 'brightness', 30, 180, 1, a.brightness)}
       ${slider('تباين', 'contrast', 30, 200, 1, a.contrast)}
@@ -169,6 +175,12 @@
       ${slider('حرارة', 'temperature', -100, 100, 1, a.temperature)}
       ${slider('تدرّج لوني', 'hue', -180, 180, 1, a.hue)}
       ${slider('تظليل الأطراف', 'vignette', 0, 100, 1, a.vignette)}
+      <p class="hint" style="margin-top:6px">مستويات (Levels)</p>
+      ${slider('أسود', 'lvblack', 0, 254, 1, lv.black)}
+      ${slider('أبيض', 'lvwhite', 1, 255, 1, lv.white)}
+      ${slider('جاما', 'lvgamma', 10, 300, 1, Math.round(lv.gamma * 100), null, v => (v / 100).toFixed(2))}
+      <p class="hint" style="margin-top:6px">منحنيات (Curves) — دوس على الخط تضيف نقطة، اسحبها تظبط، ودوس مرتين تشيلها</p>
+      <div class="curve-wrap" id="curveWrap"></div>
       <div class="grid2" style="margin-top:10px">
         <button class="btn ghost" id="adjReset">تصفير</button>
         <button class="btn" id="adjSaveFilter">احفظ كفلتر</button>
@@ -176,11 +188,125 @@
     ['brightness', 'contrast', 'exposure', 'saturation', 'temperature', 'hue', 'vignette'].forEach(k => {
       bindSlider(k, (v, done) => { S.adj[k] = v; G.Render.preview(); if (done) G.Core.push(); });
     });
+    bindSlider('lvblack', (v, done) => { lv.black = Math.min(v, lv.white - 1); G.Render.preview(); if (done) G.Core.push(); });
+    bindSlider('lvwhite', (v, done) => { lv.white = Math.max(v, lv.black + 1); G.Render.preview(); if (done) G.Core.push(); });
+    bindSlider('lvgamma', (v, done) => { lv.gamma = v / 100; G.Render.preview(); if (done) G.Core.push(); });
+    curveEditor(html.querySelector('#curveWrap'));
     html.querySelector('#adjReset').onclick = () => {
-      S.adj = Object.assign({}, P.ZERO, { blur: S.adj.blur, sharpen: S.adj.sharpen });
+      const keepBlur = S.adj.blur, keepSharp = S.adj.sharpen;
+      S.adj = Object.assign({}, P.ZERO, { blur: keepBlur, sharpen: keepSharp });
+      S.adj.levels = { black: 0, white: 255, gamma: 1 };
+      S.adj.curve = [[0, 0], [255, 255]];
       S.filterId = 'none'; G.Core.push(); G.Render.preview(); adjustPanel();
     };
     html.querySelector('#adjSaveFilter').onclick = () => saveAsFilter();
+  }
+
+  /* draggable tone curve: tap to add a point, drag to bend, double-tap to remove */
+  function curveEditor(host) {
+    if (!host) return;
+    if (!S.adj.curve || S.adj.curve.length < 2) S.adj.curve = [[0, 0], [255, 255]];
+    const W = 300, H = 150;
+    const cv = document.createElement('canvas');
+    cv.width = W; cv.height = H;
+    cv.className = 'curve';
+    host.appendChild(cv);
+    const ctx = cv.getContext('2d');
+    let act = -1;
+
+    const sample = (pts, x) => {
+      const p = pts.slice().sort((u, v) => u[0] - v[0]);
+      if (x <= p[0][0]) return p[0][1];
+      for (let i = 0; i < p.length - 1; i++) {
+        if (x >= p[i][0] && x <= p[i + 1][0]) {
+          const t = (x - p[i][0]) / Math.max(1, p[i + 1][0] - p[i][0]);
+          return p[i][1] + (p[i + 1][1] - p[i][1]) * t;
+        }
+      }
+      return p[p.length - 1][1];
+    };
+
+    function draw() {
+      const pts = S.adj.curve;
+      ctx.clearRect(0, 0, W, H);
+      ctx.fillStyle = 'rgba(255,255,255,.035)';
+      ctx.fillRect(0, 0, W, H);
+      ctx.strokeStyle = 'rgba(255,255,255,.10)';
+      ctx.lineWidth = 1;
+      for (let i = 1; i < 4; i++) {
+        ctx.beginPath(); ctx.moveTo(W * i / 4, 0); ctx.lineTo(W * i / 4, H); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, H * i / 4); ctx.lineTo(W, H * i / 4); ctx.stroke();
+      }
+      ctx.strokeStyle = 'rgba(255,255,255,.25)';
+      ctx.beginPath(); ctx.moveTo(0, H); ctx.lineTo(W, 0); ctx.stroke();
+      ctx.beginPath();
+      for (let x = 0; x <= W; x++) {
+        const v = sample(pts, x / W * 255);
+        const y = H - (v / 255) * H;
+        if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.strokeStyle = '#ff8a3d';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      pts.forEach(p => {
+        ctx.beginPath();
+        ctx.arc(p[0] / 255 * W, H - p[1] / 255 * H, 7, 0, Math.PI * 2);
+        ctx.fillStyle = '#fff';
+        ctx.fill();
+        ctx.strokeStyle = '#ff8a3d';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      });
+    }
+
+    const toCurve = (ev) => {
+      const r = cv.getBoundingClientRect();
+      const x = clamp((ev.clientX - r.left) / r.width * 255, 0, 255);
+      const y = clamp((1 - (ev.clientY - r.top) / r.height) * 255, 0, 255);
+      return { x, y };
+    };
+
+    cv.addEventListener('pointerdown', (ev) => {
+      const p = toCurve(ev);
+      const pts = S.adj.curve;
+      let best = -1, bestD = 1e9;
+      pts.forEach((q, i) => {
+        const d = Math.hypot(q[0] - p.x, q[1] - p.y);
+        if (d < bestD) { bestD = d; best = i; }
+      });
+      if (bestD < 26) {
+        if (ev.detail > 1 || (cv._lastTap && Date.now() - cv._lastTap < 320 && cv._lastIdx === best)) {
+          if (best !== 0 && best !== pts.length - 1) {
+            pts.splice(best, 1);
+            cv._lastTap = 0;
+            draw(); G.Render.preview(); G.Core.push();
+            return;
+          }
+        }
+        cv._lastTap = Date.now(); cv._lastIdx = best;
+        act = best;
+      } else {
+        pts.push([p.x, p.y]);
+        pts.sort((u, v) => u[0] - v[0]);
+        act = pts.findIndex(q => q[0] === p.x && q[1] === p.y);
+        draw();
+      }
+      cv.setPointerCapture(ev.pointerId);
+      ev.preventDefault();
+    });
+    cv.addEventListener('pointermove', (ev) => {
+      if (act < 0) return;
+      const p = toCurve(ev);
+      const pts = S.adj.curve;
+      const isEnd = act === 0 || act === pts.length - 1;
+      pts[act] = [isEnd ? pts[act][0] : clamp(p.x, 1, 254), p.y];
+      draw(); G.Render.preview();
+      ev.preventDefault();
+    });
+    const up = () => { if (act >= 0) { act = -1; G.Core.push(); } };
+    cv.addEventListener('pointerup', up);
+    cv.addEventListener('pointercancel', up);
+    draw();
   }
 
   /* ---------------- detail (blur / sharpen) ---------------- */
