@@ -114,6 +114,14 @@
       ctx.imageSmoothingQuality = 'high';
       stageTransform(ctx, W, H);
       const mk = (l.mask && l.maskOn !== false) ? G.Core.maskFor(l.id) : null;
+      const tf = l.tf;
+      if (tf && (tf.x || tf.y || tf.s !== 1 || tf.rot)) {
+        const o = oriented();
+        ctx.translate(o.w / 2 + tf.x, o.h / 2 + tf.y);
+        ctx.rotate(tf.rot * Math.PI / 180);
+        ctx.scale(tf.s, tf.s);
+        ctx.translate(-o.w / 2, -o.h / 2);
+      }
       if (l.kind === 'base' || mk) {
         const o = oriented();
         const tmp = document.createElement('canvas');
@@ -150,6 +158,14 @@
       ctx.globalAlpha = l.opacity;
       ctx.globalCompositeOperation = l.blend || 'source-over';
       const mk = (l.mask && l.maskOn !== false) ? G.Core.maskFor(l.id) : null;
+      const tf = l.tf;
+      if (tf && (tf.x || tf.y || tf.s !== 1 || tf.rot)) {
+        const o = oriented();
+        ctx.translate(o.w / 2 + tf.x, o.h / 2 + tf.y);
+        ctx.rotate(tf.rot * Math.PI / 180);
+        ctx.scale(tf.s, tf.s);
+        ctx.translate(-o.w / 2, -o.h / 2);
+      }
       if (l.kind === 'base' || mk) {
         const tmp = scratch('K', oriented().w, oriented().h);
         tmp.ctx.clearRect(0, 0, oriented().w, oriented().h);
@@ -312,6 +328,12 @@
     ctx.lineJoin = 'round';
     for (const a of S.ann) {
       ctx.save();
+      if (a.rot) {
+        const bb = G.Core.annBBox(a);
+        ctx.translate(bb.cx, bb.cy);
+        ctx.rotate(a.rot * Math.PI / 180);
+        ctx.translate(-bb.cx, -bb.cy);
+      }
       if (a.type === 'rect' || a.type === 'ellipse') {
         const x = Math.min(a.x1, a.x2), y = Math.min(a.y1, a.y2);
         const w = Math.abs(a.x2 - a.x1), h = Math.abs(a.y2 - a.y1);
