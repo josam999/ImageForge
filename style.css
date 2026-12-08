@@ -237,3 +237,16 @@ input[type=color]::-webkit-color-swatch{border:2px solid var(--line);border-radi
 }
 
 body.panel-open #stage{padding-bottom:var(--panelh,0px)}
+
+/* layers list */
+.ly-list{display:flex;flex-direction:column;gap:6px;max-height:34vh;overflow:auto;margin:2px 0 4px}
+.ly-row{display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:rgba(255,255,255,.03)}
+.ly-row.on{border-color:var(--acc);background:rgba(255,138,61,.10)}
+.ly-eye{width:30px;height:30px;flex:0 0 auto;border-radius:8px;border:1px solid var(--line);background:transparent;color:var(--fg);font-size:14px;line-height:1}
+.ly-eye.off{opacity:.4}
+.ly-name{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
+.ly-meta{flex:0 0 auto;font-size:11px;color:var(--mut)}
+.ly-acts{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:6px}
+/* zoomed canvas pans by native scroll */
+#canvasWrap.zoomed{overflow:auto;place-items:start;justify-items:center;align-content:start;-webkit-overflow-scrolling:touch}
+#canvasWrap.zoomed #view{box-shadow:none}
