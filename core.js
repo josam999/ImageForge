@@ -77,7 +77,8 @@
     cv.width = o.w; cv.height = o.h;
     const l = {
       id: uid('l'), name: name || ('طبقة ' + (++lseq)), kind: 'pixel',
-      opacity: 1, blend: 'source-over', visible: true, strokes: []
+      opacity: 1, blend: 'source-over', visible: true, strokes: [],
+      tf: { x: 0, y: 0, s: 1, rot: 0 }
     };
     S.canvases[l.id] = cv;
     const at = S.layers.findIndex(x => x.id === S.activeId);
@@ -257,7 +258,7 @@
     return S.layers.map(l => ({
       id: l.id, name: l.name, kind: l.kind, opacity: l.opacity,
       blend: l.blend, visible: l.visible, strokes: l.strokes,
-      mask: !!l.mask, maskOn: l.maskOn !== false
+      mask: !!l.mask, maskOn: l.maskOn !== false, tf: l.tf || null
     }));
   }
   function snap() {
@@ -379,7 +380,24 @@
 
   /* ---------- annotations (text / shapes above all layers) ---------- */
   function selected() { return S.ann.find(a => a.id === S.selId) || null; }
-  function addAnn(a) { a.id = a.id || uid('a'); S.ann.push(a); S.selId = a.id; return a; }
+  function addAnn(a) { a.id = a.id || uid('a'); if (a.rot == null) a.rot = 0; S.ann.push(a); S.selId = a.id; return a; }
+
+  /* bounding box of an annotation in document pixels */
+  let _mctx2 = null;
+  function annBBox(a) {
+    if (!_mctx2) _mctx2 = document.createElement('canvas').getContext('2d');
+    if (a.type === 'text') {
+      _mctx2.font = (a.bold ? '700 ' : '400 ') + a.size + 'px ' + a.font;
+      const lines = String(a.text).split('\n');
+      const w = Math.max(...lines.map(l => _mctx2.measureText(l).width), 12);
+      const h = lines.length * a.size * 1.25;
+      const x = a.align === 'right' ? a.x - w : a.align === 'center' ? a.x - w / 2 : a.x;
+      return { x, y: a.y, w, h, rot: a.rot || 0, cx: x + w / 2, cy: a.y + h / 2 };
+    }
+    const x0 = Math.min(a.x1, a.x2), y0 = Math.min(a.y1, a.y2);
+    const w = Math.abs(a.x2 - a.x1), h = Math.abs(a.y2 - a.y1);
+    return { x: x0, y: y0, w, h, rot: a.rot || 0, cx: x0 + w / 2, cy: y0 + h / 2 };
+  }
   function removeAnn(id) {
     S.ann = S.ann.filter(a => a.id !== id);
     if (S.selId === id) S.selId = null;
@@ -408,7 +426,7 @@
     S, oriented, outSize, resetCrop, rotateCrop, flipCrop,
     push, undo, redo, resetHistory, updateHistBtns, snap,
     loadFile, setImage, uid, selected, addAnn, removeAnn,
-    baseLayer, addLayer, activeLayer, rasterizeBase, layerCanvas, layerCtx, deleteLayer, moveLayer, setLayer, rotateCanvases, addMask, removeMask, maskFor,
+    baseLayer, addLayer, activeLayer, rasterizeBase, annBBox, layerCanvas, layerCtx, deleteLayer, moveLayer, setLayer, rotateCanvases, addMask, removeMask, maskFor,
     selCanvas, clearSelection, hasSelection, maskBBox, selectAll, invertSelection, selectionActive,
     toast, busy, nextFrame
   };
