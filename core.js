@@ -163,6 +163,53 @@
   }
   function clearSelection() {
     S.sel = null;
+    if (G.UI && G.UI.panel === 'select') S.sel = { canvas: null, active: false };
+  }
+  function maskBBox() {
+    const cv = S.sel && S.sel.canvas;
+    if (!cv || !S.sel.active) return null;
+    const ctx = cv.getContext('2d', { willReadFrequently: true });
+    const d = ctx.getImageData(0, 0, cv.width, cv.height).data;
+    let x0 = Infinity, y0 = Infinity, x1 = -1, y1 = -1;
+    for (let y = 0; y < cv.height; y++) {
+      const row = y * cv.width * 4;
+      for (let x = 0; x < cv.width; x++) {
+        if (d[row + x * 4 + 3] > 8) {
+          if (x < x0) x0 = x;
+          if (x > x1) x1 = x;
+          if (y < y0) y0 = y;
+          if (y > y1) y1 = y;
+        }
+      }
+    }
+    if (x1 < 0) return null;
+    return { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
+  }
+  function selectAll() {
+    const cv = selCanvas(true);
+    const ctx = cv.getContext('2d');
+    ctx.clearRect(0, 0, cv.width, cv.height);
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, cv.width, cv.height);
+    S.sel.active = true;
+  }
+  function invertSelection() {
+    const cv = selCanvas(true);
+    const tmp = document.createElement('canvas');
+    tmp.width = cv.width; tmp.height = cv.height;
+    tmp.getContext('2d').drawImage(cv, 0, 0);
+    const ctx = cv.getContext('2d');
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, cv.width, cv.height);
+    ctx.globalCompositeOperation = 'destination-out';
+    ctx.drawImage(tmp, 0, 0);
+    ctx.globalCompositeOperation = 'source-over';
+    S.sel.active = true;
+  }
+  function selectionActive(on) {
+    if (!S.sel) selCanvas(true);
+    S.sel.active = on !== false;
   }
   function hasSelection() { return !!(S.sel && S.sel.active); }
 
@@ -321,7 +368,7 @@
     push, undo, redo, resetHistory, updateHistBtns, snap,
     loadFile, setImage, uid, selected, addAnn, removeAnn,
     baseLayer, addLayer, activeLayer, rasterizeBase, layerCanvas, layerCtx, deleteLayer, moveLayer, setLayer, rotateCanvases,
-    selCanvas, clearSelection, hasSelection,
+    selCanvas, clearSelection, hasSelection, maskBBox, selectAll, invertSelection, selectionActive,
     toast, busy, nextFrame
   };
 })(window);
