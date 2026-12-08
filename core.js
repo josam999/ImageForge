@@ -116,6 +116,16 @@
   /* rotate every pixel layer's canvas when the whole document turns 90° */
   function rotateCanvases(dir) {
     const one = dir > 0;
+    const turn = (src) => {
+      const cv = document.createElement('canvas');
+      cv.width = src.height; cv.height = src.width;
+      const c = cv.getContext('2d');
+      c.translate(cv.width / 2, cv.height / 2);
+      c.rotate((one ? 1 : -1) * Math.PI / 2);
+      c.drawImage(src, -src.width / 2, -src.height / 2);
+      return cv;
+    };
+    if (S.masks) Object.keys(S.masks).forEach((id) => { if (S.masks[id] && S.masks[id].width) S.masks[id] = turn(S.masks[id]); });
     Object.keys(S.canvases).forEach((id) => {
       const src = S.canvases[id];
       if (!src || !src.width) return;
@@ -128,6 +138,35 @@
       S.canvases[id] = cv;
     });
   }
+
+  /* ---------- layer masks ---------- */
+  function addMask(id, fromSelection) {
+    const l = S.layers.find(x => x.id === id);
+    if (!l) return null;
+    const o = oriented();
+    const cv = document.createElement('canvas');
+    cv.width = o.w; cv.height = o.h;
+    const ctx = cv.getContext('2d', { willReadFrequently: true });
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, o.w, o.h);
+    if (fromSelection && S.sel && S.sel.active && S.sel.canvas) {
+      // the mask is an alpha channel: opaque where the layer shows, transparent where it hides
+      ctx.globalCompositeOperation = 'destination-in';
+      ctx.drawImage(S.sel.canvas, 0, 0);
+      ctx.globalCompositeOperation = 'source-over';
+    }
+    S.masks = S.masks || {};
+    S.masks[id] = cv;
+    l.mask = true;
+    l.maskOn = true;
+    return cv;
+  }
+  function removeMask(id) {
+    if (S.masks) delete S.masks[id];
+    const l = S.layers.find(x => x.id === id);
+    if (l) { l.mask = false; l.maskOn = false; }
+  }
+  function maskFor(id) { return (S.masks && S.masks[id]) || null; }
 
   function deleteLayer(id) {
     if (S.layers.length <= 1) return false;
@@ -217,7 +256,8 @@
   function layerMeta() {
     return S.layers.map(l => ({
       id: l.id, name: l.name, kind: l.kind, opacity: l.opacity,
-      blend: l.blend, visible: l.visible, strokes: l.strokes
+      blend: l.blend, visible: l.visible, strokes: l.strokes,
+      mask: !!l.mask, maskOn: l.maskOn !== false
     }));
   }
   function snap() {
@@ -251,8 +291,9 @@
   }
   function applyPatches(entry, dir) {
     for (const p of entry.patches) {
-      const ctx = layerCtx(p.layerId);
-      if (!ctx) continue;
+      const cv = p.mask ? maskFor(p.layerId) : layerCanvas(p.layerId);
+      if (!cv) continue;
+      const ctx = cv.getContext('2d', { willReadFrequently: true });
       const data = dir === 'undo' ? p.before : p.after;
       if (data) ctx.putImageData(data, p.x, p.y);
     }
@@ -367,7 +408,7 @@
     S, oriented, outSize, resetCrop, rotateCrop, flipCrop,
     push, undo, redo, resetHistory, updateHistBtns, snap,
     loadFile, setImage, uid, selected, addAnn, removeAnn,
-    baseLayer, addLayer, activeLayer, rasterizeBase, layerCanvas, layerCtx, deleteLayer, moveLayer, setLayer, rotateCanvases,
+    baseLayer, addLayer, activeLayer, rasterizeBase, layerCanvas, layerCtx, deleteLayer, moveLayer, setLayer, rotateCanvases, addMask, removeMask, maskFor,
     selCanvas, clearSelection, hasSelection, maskBBox, selectAll, invertSelection, selectionActive,
     toast, busy, nextFrame
   };
