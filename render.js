@@ -217,6 +217,7 @@
       dstCtx.restore();
     }
     applyLUT(dstCtx, W, H);
+    tonePass(dstCtx, W, H);
     if (adj.sharpen > 0.5) sharpen(dstCtx, W, H, adj.sharpen);
     if (adj.vignette > 0.5) {
       const g = dstCtx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.28, W / 2, H / 2, Math.max(W, H) * 0.72);
@@ -228,6 +229,49 @@
       dstCtx.fillRect(0, 0, W, H);
       dstCtx.restore();
     }
+  }
+
+  /* highlights, shadows, vibrance and tint: one pixel pass, only when one is set */
+  function tonePass(ctx, W, H) {
+    const a = S.adj;
+    const hi = (a.highlights || 0) / 100;
+    const sh = (a.shadows || 0) / 100;
+    const vb = (a.vibrance || 0) / 100;
+    const tn = (a.tint || 0) / 100;
+    if (!hi && !sh && !vb && !tn) return;
+    let img;
+    try { img = ctx.getImageData(0, 0, W, H); } catch (e) { return; }
+    const d = img.data;
+    for (let i = 0; i < d.length; i += 4) {
+      let r = d[i], g = d[i + 1], b = d[i + 2];
+      const l = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+      if (sh) {
+        const w = (1 - l) * (1 - l);
+        const k = sh * w * 65;
+        r += k; g += k; b += k;
+      }
+      if (hi) {
+        const w = l * l;
+        const k = hi * w * 65;
+        r += k; g += k; b += k;
+      }
+      if (vb) {
+        const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+        const sat = mx <= 0 ? 0 : (mx - mn) / mx;
+        const w = 1 - Math.min(1, sat * 1.6);
+        const f = 1 + vb * w * 1.1;
+        const gray = 0.299 * r + 0.587 * g + 0.114 * b;
+        r = gray + (r - gray) * f;
+        g = gray + (g - gray) * f;
+        b = gray + (b - gray) * f;
+      }
+      if (tn) {
+        const k = tn * 34;
+        g -= k; r += k * 0.5; b += k * 0.5;
+      }
+      d[i] = r; d[i + 1] = g; d[i + 2] = b;
+    }
+    ctx.putImageData(img, 0, 0);
   }
 
   /* ---------- levels + curves as a 256-entry lookup table ---------- */
@@ -306,6 +350,7 @@
     const lvDirty = lv.black !== 0 || lv.white !== 255 || lv.gamma !== 1;
     return !lvDirty && !curveCustom && a.brightness === 100 && a.contrast === 100 && a.exposure === 0 && a.saturation === 100 &&
       a.temperature === 0 && a.hue === 0 && a.blur === 0 && a.sharpen === 0 && a.vignette === 0 &&
+      !a.highlights && !a.shadows && !a.vibrance && !a.tint &&
       (!rec || !rec.tint);
   }
 
