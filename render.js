@@ -113,8 +113,24 @@
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'high';
       stageTransform(ctx, W, H);
-      if (l.kind === 'base') drawSource(ctx);
-      else {
+      const mk = (l.mask && l.maskOn !== false) ? G.Core.maskFor(l.id) : null;
+      if (l.kind === 'base' || mk) {
+        const o = oriented();
+        const tmp = document.createElement('canvas');
+        tmp.width = o.w; tmp.height = o.h;
+        const tctx = tmp.getContext('2d');
+        if (l.kind === 'base') drawSource(tctx);
+        else {
+          const cv = S.canvases[l.id];
+          if (cv) tctx.drawImage(cv, 0, 0);
+        }
+        if (mk) {
+          tctx.globalCompositeOperation = 'destination-in';
+          tctx.drawImage(mk, 0, 0);
+          tctx.globalCompositeOperation = 'source-over';
+        }
+        ctx.drawImage(tmp, 0, 0);
+      } else {
         const cv = S.canvases[l.id];
         if (cv) ctx.drawImage(cv, 0, 0);
       }
@@ -133,8 +149,22 @@
       ctx.save();
       ctx.globalAlpha = l.opacity;
       ctx.globalCompositeOperation = l.blend || 'source-over';
-      if (l.kind === 'base') drawSource(ctx);
-      else {
+      const mk = (l.mask && l.maskOn !== false) ? G.Core.maskFor(l.id) : null;
+      if (l.kind === 'base' || mk) {
+        const tmp = scratch('K', oriented().w, oriented().h);
+        tmp.ctx.clearRect(0, 0, oriented().w, oriented().h);
+        if (l.kind === 'base') drawSource(tmp.ctx);
+        else {
+          const cv = S.canvases[l.id];
+          if (cv) tmp.ctx.drawImage(cv, 0, 0);
+        }
+        if (mk) {
+          tmp.ctx.globalCompositeOperation = 'destination-in';
+          tmp.ctx.drawImage(mk, 0, 0);
+          tmp.ctx.globalCompositeOperation = 'source-over';
+        }
+        ctx.drawImage(tmp.cv, 0, 0);
+      } else {
         const cv = S.canvases[l.id];
         if (cv) ctx.drawImage(cv, 0, 0);
       }
