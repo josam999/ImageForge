@@ -364,12 +364,15 @@ function showShot(cv) {
       document.body.appendChild(a); a.click(); a.remove();
     };
     document.getElementById('shotEditor').onclick = () => {
-      const reader = new FileReader();
-      reader.onload = () => {
-        try { sessionStorage.setItem('forge_lens', reader.result); } catch (e) {}
-        location.href = 'index.html?from=lens';
-      };
-      reader.readAsDataURL(blob);
+      // JPEG keeps the hand-off well under the sessionStorage quota
+      let data = null;
+      try { data = cv.toDataURL('image/jpeg', 0.92); } catch (e) {}
+      if (!data) { data = url; }
+      try { sessionStorage.setItem('forge_lens', data); } catch (e) {
+        alert('مش قادر أمرر الصورة للمحرر — احفظها من هنا');
+        return;
+      }
+      location.href = 'index.html?from=lens';
     };
     document.getElementById('shotBack').onclick = () => {
       document.getElementById('shot').style.display = 'none';
@@ -381,14 +384,15 @@ function showShot(cv) {
 document.getElementById('shoot').onclick = () => showShot(bake());
 document.getElementById('openEditor').onclick = () => {
   const cv = bake();
-  cv.toBlob((blob) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      try { sessionStorage.setItem('forge_lens', reader.result); } catch (e) {}
-      location.href = 'index.html?from=lens';
-    };
-    reader.readAsDataURL(blob);
-  }, 'image/png');
+  let data = null;
+  try { data = cv.toDataURL('image/jpeg', 0.92); } catch (e) {}
+  if (data) {
+    try { sessionStorage.setItem('forge_lens', data); } catch (e) {
+      alert('مش قادر أمرر الصورة للمحرر — احفظها من هنا');
+      return;
+    }
+    location.href = 'index.html?from=lens';
+  }
 };
 document.getElementById('flip').onclick = async () => {
   facing = facing === 'user' ? 'environment' : 'user';
@@ -412,7 +416,7 @@ window.__lens = () => {
 
 /* the editor hand-off (sessionStorage.forge_lens) is not wired in index.html yet,
    so those buttons stay hidden until it is verified */
-const EDITOR_HANDOFF = false;
+const EDITOR_HANDOFF = true;
 if (!EDITOR_HANDOFF) document.querySelectorAll('#openEditor,#shotEditor').forEach(b => { b.style.display = 'none'; });
 
 buildLenses();
