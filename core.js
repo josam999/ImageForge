@@ -1,4 +1,4 @@
-/* ImageForge — state, geometry and history. */
+/* ImageForge — state, layers, geometry and history. */
 (function (G) {
   'use strict';
 
@@ -8,7 +8,7 @@
   const round = Math.round;
 
   const S = {
-    img: null,          // ImageBitmap | HTMLImageElement
+    img: null,          // ImageBitmap | HTMLImageElement | HTMLCanvasElement
     srcW: 0, srcH: 0,
     rot90: 0,           // quarter turns clockwise
     flipH: false, flipV: false,
@@ -17,11 +17,16 @@
     resize: null,       // {w,h} or null = natural
     adj: Object.assign({}, G.Presets.ZERO),
     filterId: 'none',
-    ann: [],            // annotations in doc pixels
+    ann: [],            // vector text/shapes above every layer, in doc pixels
     selId: null,
     name: 'imageforge',
     viewScale: 1,       // preview px per doc px
+    view: { zoom: 1, x: 0, y: 0 },   // pan/zoom of the canvas on screen
     tool: null,
+    layers: [],         // bottom -> top: {id,name,kind,opacity,blend,visible,strokes}
+    canvases: {},       // id -> canvas (pixel layers only)
+    activeId: null,
+    sel: null,          // {canvas, active:boolean} selection mask in oriented space
     hist: [], histI: -1
   };
 
@@ -39,7 +44,7 @@
   }
 
   /* ---------- crop transforms so the selection follows the picture ---------- */
-  function rotateCrop(dir) { // dir: +1 clockwise quarter turn
+  function rotateCrop(dir) {
     const o = oriented();
     if (!S.crop) return;
     const c = S.crop;
@@ -58,37 +63,170 @@
     S.crop = { x: 0, y: 0, w: o.w, h: o.h };
   }
 
+  /* ---------- layers ---------- */
+  let lseq = 0;
+  function uid(p) { return (p || 'a') + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+
+  function baseLayer() {
+    return { id: 'base', name: 'الصورة', kind: 'base', opacity: 1, blend: 'source-over', visible: true, strokes: [] };
+  }
+
+  function addLayer(name) {
+    const o = oriented();
+    const cv = document.createElement('canvas');
+    cv.width = o.w; cv.height = o.h;
+    const l = {
+      id: uid('l'), name: name || ('طبقة ' + (++lseq)), kind: 'pixel',
+      opacity: 1, blend: 'source-over', visible: true, strokes: []
+    };
+    S.canvases[l.id] = cv;
+    const at = S.layers.findIndex(x => x.id === S.activeId);
+    S.layers.splice(at >= 0 ? at + 1 : S.layers.length, 0, l);
+    S.activeId = l.id;
+    return l;
+  }
+
+  /* turn the background photo into a real pixel layer so clone / dodge / burn
+     and the eraser have pixels to work on (Photoshop's "rasterize") */
+  function rasterizeBase() {
+    const l = S.layers.find(x => x.kind === 'base');
+    if (!l) return activeLayer();
+    if (!S.img) return l;
+    const o = oriented();
+    const cv = document.createElement('canvas');
+    cv.width = Math.max(1, Math.round(o.w));
+    cv.height = Math.max(1, Math.round(o.h));
+    const ctx = cv.getContext('2d', { willReadFrequently: true });
+    if (G.Render && G.Render.drawSource) G.Render.drawSource(ctx);
+    S.canvases[l.id] = cv;
+    l.kind = 'pixel';
+    l.name = 'الصورة';
+    S.activeId = l.id;
+    return l;
+  }
+
+  function activeLayer() {
+    return S.layers.find(l => l.id === S.activeId) || S.layers[0] || null;
+  }
+  function layerCanvas(id) { return S.canvases[id] || null; }
+  function layerCtx(id) {
+    const cv = S.canvases[id];
+    return cv ? cv.getContext('2d', { willReadFrequently: true }) : null;
+  }
+  /* rotate every pixel layer's canvas when the whole document turns 90° */
+  function rotateCanvases(dir) {
+    const one = dir > 0;
+    Object.keys(S.canvases).forEach((id) => {
+      const src = S.canvases[id];
+      if (!src || !src.width) return;
+      const cv = document.createElement('canvas');
+      cv.width = src.height; cv.height = src.width;
+      const ctx = cv.getContext('2d');
+      ctx.translate(cv.width / 2, cv.height / 2);
+      ctx.rotate((one ? 1 : -1) * Math.PI / 2);
+      ctx.drawImage(src, -src.width / 2, -src.height / 2);
+      S.canvases[id] = cv;
+    });
+  }
+
+  function deleteLayer(id) {
+    if (S.layers.length <= 1) return false;
+    const i = S.layers.findIndex(l => l.id === id);
+    if (i < 0) return false;
+    S.layers.splice(i, 1);
+    if (S.activeId === id) S.activeId = (S.layers[Math.min(i, S.layers.length - 1)] || S.layers[0]).id;
+    return true;
+  }
+  function moveLayer(id, dir) {
+    const i = S.layers.findIndex(l => l.id === id);
+    const j = i + dir;
+    if (i < 0 || j < 0 || j >= S.layers.length) return false;
+    const t = S.layers[i]; S.layers[i] = S.layers[j]; S.layers[j] = t;
+    return true;
+  }
+  function setLayer(id, patch) {
+    const l = S.layers.find(x => x.id === id);
+    if (l) Object.assign(l, patch);
+    return l;
+  }
+
+  /* ---------- selection ---------- */
+  function selCanvas(make) {
+    const o = oriented();
+    if (!S.sel || !S.sel.canvas || S.sel.canvas.width !== o.w || S.sel.canvas.height !== o.h) {
+      if (!make) return null;
+      const cv = document.createElement('canvas');
+      cv.width = o.w; cv.height = o.h;
+      S.sel = { canvas: cv, active: false };
+    }
+    return S.sel.canvas;
+  }
+  function clearSelection() {
+    S.sel = null;
+  }
+  function hasSelection() { return !!(S.sel && S.sel.active); }
+
   /* ---------- history ---------- */
+  function layerMeta() {
+    return S.layers.map(l => ({
+      id: l.id, name: l.name, kind: l.kind, opacity: l.opacity,
+      blend: l.blend, visible: l.visible, strokes: l.strokes
+    }));
+  }
   function snap() {
     return JSON.stringify({
       rot90: S.rot90, flipH: S.flipH, flipV: S.flipV, angle: S.angle,
-      crop: S.crop, resize: S.resize, adj: S.adj, filterId: S.filterId, ann: S.ann
+      crop: S.crop, resize: S.resize, adj: S.adj, filterId: S.filterId, ann: S.ann,
+      layers: layerMeta(), activeId: S.activeId
     });
   }
   function apply(s) {
     const d = JSON.parse(s);
     Object.assign(S, d);
+    if (!S.layers || !S.layers.length) S.layers = [baseLayer()];
+    if (!S.layers.find(l => l.id === S.activeId)) S.activeId = S.layers[S.layers.length - 1].id;
   }
-  function push() {
+  function push(patches) {
     if (!S.img) return;
     const s = snap();
-    if (S.hist[S.histI] === s) return;
+    const entry = { snap: s, patches: patches || [] };
+    if (S.hist[S.histI] && S.hist[S.histI].snap === s && !entry.patches.length) return;
     S.hist = S.hist.slice(0, S.histI + 1);
-    S.hist.push(s);
-    if (S.hist.length > 60) S.hist.shift();
+    S.hist.push(entry);
+    if (S.hist.length > 40) S.hist.shift();
     S.histI = S.hist.length - 1;
     updateHistBtns();
   }
   function resetHistory() {
-    S.hist = [snap()]; S.histI = 0; updateHistBtns();
+    S.hist = [{ snap: snap(), patches: [] }];
+    S.histI = 0;
+    updateHistBtns();
+  }
+  function applyPatches(entry, dir) {
+    for (const p of entry.patches) {
+      const ctx = layerCtx(p.layerId);
+      if (!ctx) continue;
+      const data = dir === 'undo' ? p.before : p.after;
+      if (data) ctx.putImageData(data, p.x, p.y);
+    }
   }
   function undo() {
     if (S.histI <= 0) return false;
-    S.histI--; apply(S.hist[S.histI]); afterHist(); return true;
+    const cur = S.hist[S.histI];
+    applyPatches(cur, 'undo');
+    S.histI--;
+    apply(S.hist[S.histI].snap);
+    afterHist();
+    return true;
   }
   function redo() {
     if (S.histI >= S.hist.length - 1) return false;
-    S.histI++; apply(S.hist[S.histI]); afterHist(); return true;
+    S.histI++;
+    const entry = S.hist[S.histI];
+    apply(entry.snap);
+    applyPatches(entry, 'redo');
+    afterHist();
+    return true;
   }
   function afterHist() {
     updateHistBtns();
@@ -139,16 +277,21 @@
     S.adj = Object.assign({}, G.Presets.ZERO);
     S.filterId = 'none';
     S.ann = []; S.selId = null;
+    S.view = { zoom: 1, x: 0, y: 0 };
+    clearSelection();
+    lseq = 0;
+    S.canvases = {};
+    S.layers = [baseLayer()];
+    S.activeId = 'base';
     resetCrop();
     resetHistory();
     if (G.UI) G.UI.onImageLoaded();
     return S;
   }
 
-  /* ---------- annotations ---------- */
-  function uid() { return 'a' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+  /* ---------- annotations (text / shapes above all layers) ---------- */
   function selected() { return S.ann.find(a => a.id === S.selId) || null; }
-  function addAnn(a) { a.id = a.id || uid(); S.ann.push(a); S.selId = a.id; return a; }
+  function addAnn(a) { a.id = a.id || uid('a'); S.ann.push(a); S.selId = a.id; return a; }
   function removeAnn(id) {
     S.ann = S.ann.filter(a => a.id !== id);
     if (S.selId === id) S.selId = null;
@@ -177,6 +320,8 @@
     S, oriented, outSize, resetCrop, rotateCrop, flipCrop,
     push, undo, redo, resetHistory, updateHistBtns, snap,
     loadFile, setImage, uid, selected, addAnn, removeAnn,
+    baseLayer, addLayer, activeLayer, rasterizeBase, layerCanvas, layerCtx, deleteLayer, moveLayer, setLayer, rotateCanvases,
+    selCanvas, clearSelection, hasSelection,
     toast, busy, nextFrame
   };
 })(window);
