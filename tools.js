@@ -486,7 +486,7 @@
     const tmp = document.createElement('canvas');
     tmp.width = cv.width; tmp.height = cv.height;
     const tc = tmp.getContext('2d');
-    const op = (G.UI.gradOpacity == null ? 100 : G.UI.gradOpacity) / 100;
+    const op = (G.UI.gradOpacity == null ? 60 : G.UI.gradOpacity) / 100;
     const g = G.UI.gradRadial
       ? tc.createRadialGradient(a.x, a.y, 0, a.x, a.y, len)
       : tc.createLinearGradient(a.x, a.y, b.x, b.y);
