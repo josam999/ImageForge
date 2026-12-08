@@ -263,8 +263,9 @@
   }
 
   /* draw a dab through the selection mask so paint never lands outside it */
-  function paintDab(layer, p, drawFn) {
-    const ctx = G.Core.layerCtx(layer.id);
+  function paintDab(cv, p, drawFn) {
+    if (!cv) return;
+    const ctx = cv.getContext('2d', { willReadFrequently: true });
     if (!ctx) return;
     const m = G.Core.hasSelection() ? G.Core.selCanvas(false) : null;
     if (!m) { drawFn(ctx); return; }
@@ -285,16 +286,23 @@
 
   /* one dab per step along the segment so a fast drag still paints a line */
   function strokeTo(l, from, to) {
+    const t = drag.target || paintTarget(l);
     const spacing = Math.max(1, brushWidth() * 0.22);
     const dist = Math.hypot(to.x - from.x, to.y - from.y);
     const steps = Math.max(1, Math.min(600, Math.ceil(dist / spacing)));
     for (let i = 1; i <= steps; i++) {
       const p = { x: from.x + (to.x - from.x) * i / steps, y: from.y + (to.y - from.y) * i / steps };
       if (drag.tool === 'brush' || drag.tool === 'eraser') {
-        paintDab(l, p, (c) => {
+        paintDab(t.cv, p, (c) => {
           c.save();
-          c.globalCompositeOperation = drag.tool === 'eraser' ? 'destination-out' : 'source-over';
-          c.fillStyle = G.UI.color;
+          if (t.isMask) {
+            const hide = drag.tool === 'eraser' || G.UI.maskErase;
+            c.globalCompositeOperation = hide ? 'destination-out' : 'source-over';
+            c.fillStyle = '#fff';
+          } else {
+            c.globalCompositeOperation = drag.tool === 'eraser' ? 'destination-out' : 'source-over';
+            c.fillStyle = G.UI.color;
+          }
           c.globalAlpha = G.UI.opacity == null ? 1 : G.UI.opacity;
           stamp(c, p, { hard: true });
           c.restore();
@@ -359,9 +367,19 @@
     return l;
   }
 
+  function paintTarget(l) {
+    if (G.UI.maskPaint && l.mask) {
+      const m = G.Core.maskFor(l.id);
+      if (m) return { cv: m, isMask: true, layerId: l.id };
+    }
+    return { cv: G.Core.layerCanvas(l.id), isMask: false, layerId: l.id };
+  }
+
   function beginPaint(layer) {
-    const cv = G.Core.layerCanvas(layer.id);
+    const t = paintTarget(layer);
+    const cv = t.cv;
     if (!cv) return;
+    drag.target = t;
     paintBase = document.createElement('canvas');
     paintBase.width = cv.width; paintBase.height = cv.height;
     paintBase.getContext('2d').drawImage(cv, 0, 0);
@@ -377,7 +395,8 @@
 
   function endPaint(layer) {
     if (!paintBase || !drag.bbox) { paintBase = null; return; }
-    const cv = G.Core.layerCanvas(layer.id);
+    const t = drag.target || paintTarget(layer);
+    const cv = t.cv;
     const ctx = cv.getContext('2d', { willReadFrequently: true });
     const b = drag.bbox;
     const x = Math.max(0, Math.floor(b.x0)), y = Math.max(0, Math.floor(b.y0));
@@ -386,7 +405,7 @@
     if (w > 0 && h > 0) {
       const before = paintBase.getContext('2d', { willReadFrequently: true }).getImageData(x, y, w, h);
       const after = ctx.getImageData(x, y, w, h);
-      patch = { layerId: layer.id, x, y, before, after };
+      patch = { layerId: t.layerId, mask: !!t.isMask, x, y, before, after };
     }
     paintBase = null;
     G.Core.push(patch ? [patch] : []);
