@@ -1084,7 +1084,14 @@
     if (node.classList.contains('row')) {
       const lbl = node.querySelector('.lbl');
       const t = lbl ? (lbl.textContent || '').trim() : '';
-      return t.replace(/\d+([.,]\d+)?%?$/, '').trim() || 'إعداد';
+      if (t) return t.replace(/\d+([.,]\d+)?%?$/, '').trim() || 'إعداد';
+      /* a row with no label of its own: name it from what is inside it */
+      const inner = (node.id || '') + ' ' + [...node.querySelectorAll('[id]')].map((n) => n.id).join(' ') + ' ' +
+        [...node.querySelectorAll('[placeholder]')].map((n) => n.getAttribute('placeholder') || '').join(' ');
+      if (/txt|text|input/i.test(inner)) return 'النص';
+      if (/align/i.test(inner)) return 'محاذاة';
+      if (/color|col_|clr/i.test(inner)) return 'لون';
+      return 'إعداد';
     }
     const id = node.id || '';
     if (/ratio/i.test(id)) return 'نسبة';
@@ -1200,8 +1207,10 @@
     });
     window.addEventListener('pointermove', (ev) => {
       if (!popDrag) return;
-      popDrag.node.style.left = Math.max(2, Math.min(window.innerWidth - 90, ev.clientX - popDrag.dx)) + 'px';
-      popDrag.node.style.top = Math.max(2, Math.min(window.innerHeight - 70, ev.clientY - popDrag.dy)) + 'px';
+      const w = popDrag.node.offsetWidth || 206;
+      const hh = popDrag.node.offsetHeight || 320;
+      popDrag.node.style.left = Math.max(2, Math.min(window.innerWidth - w - 2, ev.clientX - popDrag.dx)) + 'px';
+      popDrag.node.style.top = Math.max(2, Math.min(window.innerHeight - hh - 2, ev.clientY - popDrag.dy)) + 'px';
     });
     window.addEventListener('pointerup', () => { popDrag = null; });
     window.addEventListener('pointercancel', () => { popDrag = null; });
