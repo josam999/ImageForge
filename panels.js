@@ -61,6 +61,7 @@
       if (nat > cap) panel.style.height = h + 'px';
       document.documentElement.style.setProperty('--panelh', h + 'px');
       G.Render.preview();
+      if (G.Panels.buildRail) G.Panels.buildRail();
     });
     const x = head.querySelector('[data-close]');
     if (x) x.onclick = close;
@@ -314,21 +315,28 @@
     const html = open('adjust', 'تعديل الألوان', `
       <p class="hint">منحنيات (Curves) — دوس على الخط تضيف نقطة، اسحبها تظبط، ودوس مرتين تشيلها</p>
       <div class="curve-wrap" id="curveWrap"></div>
-      <p class="hint" style="margin-top:10px">مستويات (Levels)</p>
-      ${slider('أسود', 'lvblack', 0, 254, 1, lv.black)}
-      ${slider('أبيض', 'lvwhite', 1, 255, 1, lv.white)}
-      ${slider('جاما', 'lvgamma', 10, 300, 1, Math.round(lv.gamma * 100), null, v => (v / 100).toFixed(2))}
-      ${slider('سطوع', 'brightness', 30, 180, 1, a.brightness)}
-      ${slider('تباين', 'contrast', 30, 200, 1, a.contrast)}
-      ${slider('تعريض', 'exposure', -100, 100, 1, a.exposure)}
-      ${slider('إضاءات', 'highlights', -100, 100, 1, a.highlights || 0)}
-      ${slider('ظلال', 'shadows', -100, 100, 1, a.shadows || 0)}
-      ${slider('تشبع', 'saturation', 0, 220, 1, a.saturation)}
-      ${slider('حيوية', 'vibrance', -100, 100, 1, a.vibrance || 0)}
-      ${slider('حرارة', 'temperature', -100, 100, 1, a.temperature)}
-      ${slider('صَبغة', 'tint', -100, 100, 1, a.tint || 0)}
-      ${slider('تدرّج لوني', 'hue', -180, 180, 1, a.hue)}
-      ${slider('تظليل الأطراف', 'vignette', 0, 100, 1, a.vignette)}
+      <div class="group" data-cap="مستويات">
+        ${slider('أسود', 'lvblack', 0, 254, 1, lv.black)}
+        ${slider('أبيض', 'lvwhite', 1, 255, 1, lv.white)}
+        ${slider('جاما', 'lvgamma', 10, 300, 1, Math.round(lv.gamma * 100), null, v => (v / 100).toFixed(2))}
+      </div>
+      <div class="group" data-cap="ضوء">
+        ${slider('سطوع', 'brightness', 30, 180, 1, a.brightness)}
+        ${slider('تباين', 'contrast', 30, 200, 1, a.contrast)}
+        ${slider('تعريض', 'exposure', -100, 100, 1, a.exposure)}
+        ${slider('إضاءات', 'highlights', -100, 100, 1, a.highlights || 0)}
+        ${slider('ظلال', 'shadows', -100, 100, 1, a.shadows || 0)}
+      </div>
+      <div class="group" data-cap="لون">
+        ${slider('تشبع', 'saturation', 0, 220, 1, a.saturation)}
+        ${slider('حيوية', 'vibrance', -100, 100, 1, a.vibrance || 0)}
+        ${slider('حرارة', 'temperature', -100, 100, 1, a.temperature)}
+        ${slider('صَبغة', 'tint', -100, 100, 1, a.tint || 0)}
+        ${slider('تدرّج لوني', 'hue', -180, 180, 1, a.hue)}
+      </div>
+      <div class="group" data-cap="تأثيرات">
+        ${slider('تظليل الأطراف', 'vignette', 0, 100, 1, a.vignette)}
+      </div>
       <div class="grid2" style="margin-top:10px">
         <button class="btn ghost" id="adjReset">تصفير</button>
         <button class="btn" id="adjSaveFilter">احفظ كفلتر</button>
@@ -1044,4 +1052,134 @@
   }
 
   Object.assign(G.Panels, { cropPanel, straightenPanel, resizePanel, adjustPanel, detailPanel, filtersPanel, textPanel, drawPanel, shapesPanel, layersPanel, retouchPanel, zoomPanel, selectPanel, gradientPanel, cutoutPanel, refreshRetouch, close, syncFromState, fontSizePx, applyFilter, open });
+
+  /* ---------------- side rail: each panel setting becomes a circle on the edge ---------------- */
+  const RAIL_SKIP = { layers: 1, draw: 1 };          /* a list of layers needs names and thumbnails, not circles */
+  const RAIL_ICONS = {
+    'حجم': '<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/>',
+    'عرض': '<path d="M3 12h18"/><path d="m7 8-4 4 4 4"/><path d="m17 8 4 4-4 4"/>',
+    'الطول': '<path d="M12 3v18"/><path d="m8 7 4-4 4 4"/><path d="m8 17 4 4 4-4"/>',
+    'لون': '<circle cx="12" cy="12" r="8"/><path d="M12 4v16"/>',
+    'شفافية': '<circle cx="12" cy="12" r="8"/><path d="M12 12 19 5"/>',
+    'قوة': '<circle cx="12" cy="12" r="8"/><path d="M12 12 19 5"/>',
+    'حدة': '<path d="M4 18 9 6l3 8 3-5 5 9"/>',
+    'زاوية': '<path d="M4 20h16"/><path d="M4 20 14 6"/><path d="M9 20a6 6 0 0 1 2-4"/>',
+    'نسبة': '<path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/>',
+    'قص': '<path d="M6 2v14a2 2 0 0 0 2 2h14"/><path d="M2 6h14a2 2 0 0 1 2 2v14"/>',
+    'شكل': '<rect x="3" y="4" width="9" height="9" rx="1.5"/><circle cx="16" cy="15" r="5"/>',
+    'الشكل': '<rect x="3" y="4" width="9" height="9" rx="1.5"/><circle cx="16" cy="15" r="5"/>',
+    'خط': '<path d="M5 6V4h14v2"/><path d="M12 4v16"/><path d="M9 20h6"/>',
+    'اتجاه': '<path d="M4 12h16"/><path d="m16 8 4 4-4 4"/>',
+    'وضع': '<path d="m12 3 9 5-9 5-9-5 9-5z"/><path d="m3 13 9 5 9-5"/>',
+    'مستوى': '<path d="M4 7h16M4 12h16M4 17h10"/>',
+    'تدرج': '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 21 21 3"/>',
+    'افتراضي': '<path d="M4 8h10M18 8h2M4 14h4M12 14h8M4 20h12M20 20h0"/>'
+  };
+  function railIcon(text) {
+    const k = Object.keys(RAIL_ICONS).find((key) => (text || '').indexOf(key) >= 0);
+    return '<svg viewBox="0 0 24 24">' + (k ? RAIL_ICONS[k] : RAIL_ICONS['افتراضي']) + '</svg>';
+  }
+  function railCaption(node) {
+    if (node.dataset && node.dataset.cap) return node.dataset.cap;
+    if (node.classList.contains('row')) {
+      const lbl = node.querySelector('.lbl');
+      const t = lbl ? (lbl.textContent || '').trim() : '';
+      return t.replace(/\d+([.,]\d+)?%?$/, '').trim() || 'إعداد';
+    }
+    const id = node.id || '';
+    if (/ratio/i.test(id)) return 'نسبة';
+    if (/font/i.test(id)) return 'خط';
+    if (/align/i.test(id)) return 'محاذاة';
+    if (/fchip|filter/i.test(id)) return 'فلاتر';
+    if (/shape/i.test(id)) return 'شكل';
+    return 'خيارات';
+  }
+  G.Panels = G.Panels || {};
+  G.Panels.buildRail = function () {
+    const panel = document.getElementById('panel');
+    const bodyEl = document.getElementById('panelBody');
+    if (!panel || !bodyEl) return;
+    const railMode = !RAIL_SKIP[UI.panel];
+    document.body.classList.toggle('rail-mode', railMode);
+    if (!railMode) {
+      bodyEl.querySelectorAll('.rail-circ').forEach((n) => { n.classList.remove('rail-circ', 'rail-open'); });
+      return;
+    }
+    let extras = 0;
+    let more = bodyEl.querySelector('.rail-more');
+    [...bodyEl.children].forEach((node) => {
+      if (node === more) return;
+      if (node.classList.contains('rail-circ')) { if (node.classList.contains('rail-extra')) extras++; return; }
+      if (node.matches('.row, .seg, .chips, .group')) {
+        node.classList.add('rail-circ');
+        if (!node.querySelector('.rail-x')) {
+          const x = document.createElement('button');
+          x.className = 'rail-x';
+          x.setAttribute('aria-label', 'إغلاق');
+          x.textContent = '✕';
+          node.appendChild(x);
+        }
+        const cap = document.createElement('span');
+        cap.className = 'rail-cap';
+        const label = railCaption(node);
+        cap.innerHTML = railIcon(label) + '<span>' + label + '</span>';
+        node.appendChild(cap);
+      } else {
+        node.classList.add('rail-extra');
+        extras++;
+      }
+    });
+    /* one extra circle holds whatever does not fit the circle model (curve editor, hints, presets, lists) */
+    if (!more) {
+      more = document.createElement('div');
+      more.className = 'rail-circ rail-more';
+      more.innerHTML = '<button class="rail-x" aria-label="إغلاق">✕</button>' +
+        '<span class="rail-cap"><svg viewBox="0 0 24 24"><circle cx="6" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="18" cy="12" r="1.6"/></svg><span>المزيد</span></span>';
+      bodyEl.appendChild(more);
+    }
+    /* the extras live inside that circle, so they open beside it instead of stretching the column */
+    [...bodyEl.children].forEach((node) => {
+      if (node === more || node.classList.contains('rail-circ')) return;
+      if (node.parentElement !== more) more.appendChild(node);
+    });
+    if (!more.querySelector('.rail-extra') && !extras) more.remove();
+  };
+  (function wireRail() {
+    const bodyEl = document.getElementById('panelBody');
+    if (!bodyEl || bodyEl.dataset.railWired) return;
+    bodyEl.dataset.railWired = '1';
+    bodyEl.addEventListener('click', (ev) => {
+      const circ = ev.target.closest('.rail-circ');
+      if (!circ || !document.body.classList.contains('rail-mode')) return;
+      if (ev.target.closest('.rail-x')) {
+        circ.classList.remove('rail-open');
+        bodyEl.classList.remove('rail-more-open');
+        return;
+      }
+      /* inside an open popover the tap belongs to the control, not to the circle */
+      if (circ.classList.contains('rail-open') && !ev.target.closest('.rail-cap')) return;
+      if (circ.classList.contains('rail-more')) {
+        const open = circ.classList.toggle('rail-open');
+        bodyEl.classList.toggle('rail-more-open', open);
+        if (open) {
+          const r = circ.getBoundingClientRect();
+          circ.style.top = Math.max(60, Math.min(r.top, window.innerHeight - 320)) + 'px';
+        }
+        return;
+      }
+      const wasOpen = circ.classList.contains('rail-open');
+      bodyEl.querySelectorAll('.rail-circ.rail-open').forEach((n) => n.classList.remove('rail-open'));
+      bodyEl.classList.remove('rail-more-open');
+      if (wasOpen) return;
+      circ.classList.add('rail-open');
+      const r = circ.getBoundingClientRect();
+      const h = Math.min(360, window.innerHeight - 140);
+      circ.style.top = Math.max(60, Math.min(r.top - 8, window.innerHeight - h - 80)) + 'px';
+    }, true);
+    /* tapping outside a popover closes it, so the photo stays usable */
+    document.getElementById('view').addEventListener('pointerdown', () => {
+      bodyEl.querySelectorAll('.rail-circ.rail-open').forEach((n) => n.classList.remove('rail-open'));
+      bodyEl.classList.remove('rail-more-open');
+    }, true);
+  })();
 })(window);
