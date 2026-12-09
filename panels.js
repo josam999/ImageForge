@@ -1088,8 +1088,8 @@
       /* a row with no label of its own: name it from what is inside it */
       const inner = (node.id || '') + ' ' + [...node.querySelectorAll('[id]')].map((n) => n.id).join(' ') + ' ' +
         [...node.querySelectorAll('[placeholder]')].map((n) => n.getAttribute('placeholder') || '').join(' ');
-      if (/txt|text|input/i.test(inner)) return 'النص';
       if (/align/i.test(inner)) return 'محاذاة';
+      if (/txt|text|input/i.test(inner)) return 'النص';
       if (/color|col_|clr/i.test(inner)) return 'لون';
       return 'إعداد';
     }
