@@ -752,6 +752,7 @@
         <button class="ctl" id="lyUp"><svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg>فوق</button>
         <button class="ctl" id="lyDown"><svg viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></svg>تحت</button>
       </div>
+      <button class="btn ghost" id="lyDup" style="width:100%;margin-top:6px">نسخ الطبقة</button>
       <div class="row"><label class="lbl" for="sl_lyop">شفافية<b id="sl_lyop_v">100</b></label>
         <input type="range" id="sl_lyop" min="0" max="100" step="1" value="100"></div>
       <div class="row"><span class="lbl">دمج</span>
@@ -842,6 +843,12 @@
       G.Core.addLayer();
       G.Core.push(); renderLyList(html); sync(); G.Render.preview();
       G.Core.toast('طبقة جديدة فوق الحالية');
+    };
+    html.querySelector('#lyDup').onclick = () => {
+      const c = G.Core.duplicateLayer(G.Core.S.activeId);
+      if (!c) { G.Core.toast('مفيش طبقة أنسخها'); return; }
+      G.Core.push(); renderLyList(html); sync(); G.Render.preview();
+      G.Core.toast('نسخة من الطبقة فوقها');
     };
     html.querySelector('#lyUp').onclick = () => {
       if (G.Core.moveLayer(G.Core.S.activeId, 1)) { G.Core.push(); renderLyList(html); G.Render.preview(); }
