@@ -77,14 +77,14 @@ async function makeLandmarker(delegate) {
 async function bench(lm) {
   if (!detCtx) { detCanvas = document.createElement('canvas'); detCanvas.width = 320; detCanvas.height = 240; detCtx = detCanvas.getContext('2d', { willReadFrequently: true }); }
   const times = [];
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < 4; i++) {
     if (video.videoWidth) detCtx.drawImage(video, 0, 0, detCanvas.width, detCanvas.height);
     const t0 = performance.now();
     try { lm.detectForVideo(detCanvas, performance.now()); } catch (e) { return Infinity; }
     times.push(performance.now() - t0);
     await new Promise(r => setTimeout(r, 20));
   }
-  const warm = times.slice(2);
+  const warm = times.slice(1);
   return warm.reduce((a, b) => a + b, 0) / Math.max(1, warm.length);
 }
 
@@ -222,6 +222,22 @@ function drawDog(ctx, g, W, H) {
     ig.addColorStop(1, '#b8705a');
     ctx.fillStyle = ig;
     ctx.fill();
+    // fur along the ear edge and a rim light so it does not read as flat card
+    ctx.strokeStyle = 'rgba(58,38,20,.45)';
+    ctx.lineWidth = Math.max(1, w * 0.009);
+    for (let k = 1; k <= 3; k++) {
+      const t = k / 4;
+      ctx.beginPath();
+      ctx.moveTo(w * (0.34 + 0.12 * t), hb.h * (0.02 + 0.12 * t));
+      ctx.quadraticCurveTo(w * (0.52 + 0.14 * t), hb.h * (0.10 + 0.14 * t), w * (0.62 + 0.14 * t), hb.h * (0.34 + 0.08 * t));
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.moveTo(w * 0.35, -hb.h * 0.02);
+    ctx.bezierCurveTo(w * 0.66, -hb.h * 0.04, w * 0.88, hb.h * 0.18, w * 0.80, hb.h * 0.42);
+    ctx.strokeStyle = 'rgba(255,235,205,.20)';
+    ctx.lineWidth = Math.max(1, w * 0.014);
+    ctx.stroke();
     ctx.restore();
   }
   ctx.restore();
@@ -245,6 +261,12 @@ function drawDog(ctx, g, W, H) {
   ctx.ellipse(-nr * 0.3, -ny * 0.42, nr * 0.26, ny * 0.22, -0.3, 0, Math.PI * 2);
   ctx.fillStyle = 'rgba(255,255,255,.35)';
   ctx.fill();
+  ctx.fillStyle = 'rgba(0,0,0,.55)';
+  for (const d of [-1, 1]) {
+    ctx.beginPath();
+    ctx.ellipse(d * nr * 0.38, ny * 0.18, nr * 0.15, ny * 0.26, d * 0.22, 0, Math.PI * 2);
+    ctx.fill();
+  }
   ctx.restore();
 }
 
@@ -255,55 +277,72 @@ function drawCat(ctx, g, W, H) {
   ctx.save();
   ctx.translate(hb.cx, hb.top + hb.h * 0.10);
   ctx.rotate(g.roll);
+  const earPath = () => {
+    ctx.beginPath();
+    ctx.moveTo(w * 0.05, hb.h * 0.17);
+    ctx.quadraticCurveTo(w * 0.15, -hb.h * 0.15, w * 0.40, -hb.h * 0.37);
+    ctx.quadraticCurveTo(w * 0.44, -hb.h * 0.11, w * 0.62, hb.h * 0.16);
+    ctx.quadraticCurveTo(w * 0.34, hb.h * 0.28, w * 0.05, hb.h * 0.17);
+    ctx.closePath();
+  };
   for (const dir of [-1, 1]) {
     ctx.save();
     ctx.scale(dir, 1);
-    ctx.beginPath();
-    ctx.moveTo(w * 0.10, hb.h * 0.10);
-    ctx.quadraticCurveTo(w * 0.20, -hb.h * 0.20, w * 0.36, -hb.h * 0.34);
-    ctx.quadraticCurveTo(w * 0.46, -hb.h * 0.08, w * 0.56, hb.h * 0.14);
-    ctx.closePath();
-    const eg = ctx.createLinearGradient(w * 0.10, hb.h * 0.06, w * 0.44, -hb.h * 0.30);
-    eg.addColorStop(0, '#4c4c58');
-    eg.addColorStop(1, '#26262e');
+    earPath();
+    const eg = ctx.createLinearGradient(w * 0.08, hb.h * 0.14, w * 0.44, -hb.h * 0.32);
+    eg.addColorStop(0, '#5b5b68');
+    eg.addColorStop(0.6, '#3a3a45');
+    eg.addColorStop(1, '#23232b');
     ctx.fillStyle = eg;
-    shadowOn(ctx, w, 0.3);
+    shadowOn(ctx, w, 0.34);
     ctx.fill();
     shadowOff(ctx);
-    ctx.strokeStyle = 'rgba(20,20,26,.6)';
-    ctx.lineWidth = Math.max(1, w * 0.010);
+    ctx.strokeStyle = 'rgba(16,16,22,.6)';
+    ctx.lineWidth = Math.max(1, w * 0.012);
     ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(w * 0.22, hb.h * 0.07);
-    ctx.quadraticCurveTo(w * 0.29, -hb.h * 0.12, w * 0.35, -hb.h * 0.19);
-    ctx.quadraticCurveTo(w * 0.41, -hb.h * 0.04, w * 0.48, hb.h * 0.10);
-    ctx.closePath();
-    const ig = ctx.createLinearGradient(0, -hb.h * 0.20, 0, hb.h * 0.06);
-    ig.addColorStop(0, '#f8c6d4');
-    ig.addColorStop(1, '#d98aa4');
+    // inner ear, a scaled copy so it always follows the ear outline
+    ctx.save();
+    ctx.translate(w * 0.33, hb.h * 0.02);
+    ctx.scale(0.6, 0.6);
+    ctx.translate(-w * 0.33, -hb.h * 0.02);
+    earPath();
+    const ig = ctx.createLinearGradient(0, -hb.h * 0.34, 0, hb.h * 0.18);
+    ig.addColorStop(0, '#ffd6e0');
+    ig.addColorStop(0.55, '#f4b0c2');
+    ig.addColorStop(1, '#c97f96');
     ctx.fillStyle = ig;
     ctx.fill();
     ctx.restore();
+    // rim light along the outer edge
+    ctx.beginPath();
+    ctx.moveTo(w * 0.08, hb.h * 0.14);
+    ctx.quadraticCurveTo(w * 0.17, -hb.h * 0.13, w * 0.40, -hb.h * 0.35);
+    ctx.strokeStyle = 'rgba(255,255,255,.20)';
+    ctx.lineWidth = Math.max(1, w * 0.012);
+    ctx.stroke();
+    ctx.restore();
   }
   ctx.restore();
-  // whiskers
-  const n = px(g.nose, W, H);
+  // whiskers: three a side, from the muzzle, curving out and slightly down
+  const m = px(g.mouth, W, H);
   ctx.save();
-  ctx.translate(n.x, n.y);
+  ctx.translate(m.x, m.y - s * 0.06);
   ctx.rotate(g.roll);
-  ctx.strokeStyle = 'rgba(255,255,255,.9)';
   ctx.lineCap = 'round';
-  ctx.lineWidth = Math.max(1.6, s * 0.032);
-  shadowOn(ctx, s, 0.25);
   for (const dir of [-1, 1]) {
     for (let i = -1; i <= 1; i++) {
+      const y0 = i * s * 0.06, y1 = i * s * 0.17 - s * 0.10, y2 = i * s * 0.33 - s * 0.02;
       ctx.beginPath();
-      ctx.moveTo(dir * s * 0.2, i * s * 0.08);
-      ctx.quadraticCurveTo(dir * s * 0.7, i * s * 0.2, dir * s * 1.15, i * s * 0.34);
+      ctx.moveTo(dir * s * 0.30, y0);
+      ctx.quadraticCurveTo(dir * s * 0.78, y1, dir * s * 1.32, y2);
+      ctx.strokeStyle = 'rgba(20,20,26,.35)';
+      ctx.lineWidth = Math.max(2, s * 0.036);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,255,255,.88)';
+      ctx.lineWidth = Math.max(1.2, s * 0.022);
       ctx.stroke();
     }
   }
-  shadowOff(ctx);
   ctx.restore();
 }
 
@@ -528,7 +567,7 @@ function detectTick() {
     return;
   }
   const now = performance.now();
-  const gap = Math.max(33, detMs * 1.8);   // leave the main thread room to paint between detections
+  const gap = Math.max(40, detMs * 2.2);   // leave the main thread room to paint between detections
   if (now - lastDetect < gap) { setTimeout(detectTick, Math.max(4, Math.round(gap - (now - lastDetect)))); return; }
   lastDetect = now;
   detStarted = now;
@@ -591,11 +630,14 @@ function loop() {
   }
   const g = geomOf(src);
   const fn = DRAW[lensId];
-  if (fn) fn(octx, g, W, H);
+  if (fn) {
+    try { fn(octx, g, W, H); }
+    catch (e) { window.__drawErr = String(e && e.message || e) + ' | ' + lensId; }
+  }
   octx.setTransform(1, 0, 0, 1, 0, 0);
 }
 
-window.__perf = () => ({ fps, delegate: delegateUsed, benchMs: +benchMs.toFixed(1), detMs: +detMs.toFixed(1), detCount, interval: +Math.max(33, detMs * 1.8).toFixed(0), face: !!lastResult, over: [over.width, over.height] });
+window.__perf = () => ({ fps, delegate: delegateUsed, benchMs: +benchMs.toFixed(1), detMs: +detMs.toFixed(1), detCount, interval: +Math.max(40, detMs * 2.2).toFixed(0), face: !!lastResult, over: [over.width, over.height] });
 
 /* ---------- UI ---------- */
 function buildLenses() {
