@@ -9,7 +9,7 @@
 
   const Cam = G.Cam = {
     stream: null, facing: 'environment', recipeId: 'none',
-    adj: Object.assign({}, P.ZERO), tint: null, overlay: null, open: false
+    adj: Object.assign({}, P.ZERO), tint: null, overlay: null, isOpen: false
   };
 
   const video = () => document.getElementById('camVideo');
@@ -47,7 +47,7 @@
   Cam.open = async function () {
     const el = document.getElementById('camera');
     el.hidden = false;
-    Cam.open = true;
+    Cam.isOpen = true;
     buildChips();
     try {
       await startStream();
@@ -61,7 +61,11 @@
     stopStream();
     const constraints = {
       audio: false,
-      video: { facingMode: Cam.facing, width: { ideal: 1920 }, height: { ideal: 1080 } }
+      video: {
+        facingMode: Cam.facing,
+        // ask for a portrait frame so the phone does not hand back a wide one to crop
+        width: { ideal: 1080 }, height: { ideal: 1920 }, aspectRatio: { ideal: 9 / 16 }
+      }
     };
     const stream = await navigator.mediaDevices.getUserMedia(constraints);
     Cam.stream = stream;
@@ -79,7 +83,7 @@
     stopStream();
     document.getElementById('camera').hidden = true;
     document.getElementById('camAdjust').hidden = true;
-    Cam.open = false;
+    Cam.isOpen = false;
   }
 
   function buildChips() {
