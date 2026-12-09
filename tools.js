@@ -1123,6 +1123,10 @@
     bar.hidden = !on;
     if (on) {
       if (G.Panels && G.Panels.close) G.Panels.close();
+      /* the drawing rail replaces the panel rail: clear any panel left behind */
+      const pb = document.getElementById('panelBody');
+      if (pb) pb.innerHTML = '';
+      document.body.classList.remove('rail-mode');
       /* a leftover selection silently clips every dab, which looks like the line landing somewhere else */
       if (G.Core.hasSelection()) {
         G.Core.clearSelection();
