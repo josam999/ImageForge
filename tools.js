@@ -999,6 +999,8 @@
     cv.dataset.zoom = '1';
     cv.addEventListener('pointerdown', (ev) => {
       if (ev.pointerType !== 'touch') return;
+      /* a stroke owns the gesture: a palm or a second finger must not zoom, pan or abort it */
+      if (G.UI.stroking || (drag && drag.mode === 'paint')) return;
       pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
       if (pts.size === 2) {
         if (drag && drag.mode === 'paint') { const l = S.layers.find(x => x.id === drag.id); if (l) endPaint(l); }
@@ -1050,6 +1052,133 @@
 
   window.addEventListener('resize', () => { T.refreshCrop(); G.Render.preview(); });
   window.addEventListener('orientationchange', () => setTimeout(() => { T.refreshCrop(); G.Render.preview(); }, 250));
+
+  /* ---------------- drawing mode: a side rail with pen, brush, eraser, colour,
+     size, undo and exit, so drawing never needs the bottom sheet ---------------- */
+  const DRAW = {
+    on: false,
+    sizes: { brush: 12, pen: 2, eraser: 22 },
+    swatches: ['#ffffff', '#000000', '#ff0033', '#ff8a3d', '#ffd400', '#37d67a',
+      '#00c2ff', '#3d5aff', '#a855f7', '#ff4fa3', '#8b5a2b', '#7c7c7c']
+  };
+  const dbEl = (id) => document.getElementById(id);
+  /* G.UI is created later by panels.js/app.js; at load time it does not exist yet */
+  const ui = () => (G.UI = G.UI || {});
+  const drawTool = () => ui().drawTool || 'brush';
+
+  function paintRail() {
+    const bar = dbEl('drawBar');
+    if (!bar) return;
+    const t = drawTool();
+    bar.querySelectorAll('.db').forEach((b) => b.classList.toggle('on', b.dataset.db === t));
+    const dot = dbEl('dbDot');
+    if (dot) dot.style.background = ui().color || '#ff8a3d';
+    const num = dbEl('dbSizeNum'), val = dbEl('dbSizeVal');
+    if (num) num.textContent = Math.round(ui().brush);
+    if (val) val.textContent = Math.round(ui().brush);
+    const rng = dbEl('dbSizeRange');
+    if (rng && +rng.value !== Math.round(ui().brush)) rng.value = Math.round(ui().brush);
+    const pv = dbEl('dbSizePrev');
+    if (pv) {
+      const c = pv.getContext('2d');
+      c.clearRect(0, 0, pv.width, pv.height);
+      const d = clamp(ui().brush * (pv.width / 60), 1.5, pv.width - 4);
+      c.fillStyle = t === 'eraser' ? '#8b93a7' : (ui().color || '#ff8a3d');
+      c.beginPath(); c.arc(pv.width / 2, pv.height / 2, d / 2, 0, Math.PI * 2); c.fill();
+    }
+    const sw = dbEl('dbSw');
+    if (sw) sw.querySelectorAll('button').forEach((b) => b.classList.toggle('on', (b.dataset.c || '').toLowerCase() === (ui().color || '').toLowerCase()));
+  }
+
+  T.setDrawTool = function (t) {
+    ui().drawTool = t;
+    if (t === 'eraser') { ui().erase = true; ui().brush = DRAW.sizes.eraser; ui().hardness = 1; ui().opacity = 1; }
+    else if (t === 'pen') { ui().erase = false; ui().brush = DRAW.sizes.pen; ui().hardness = 1; ui().opacity = 1; }
+    else { ui().erase = false; ui().brush = DRAW.sizes.brush; ui().hardness = 0.9; ui().opacity = 1; }
+    paintRail();
+    G.Render.preview();
+  };
+
+  T.setDrawSize = function (v) {
+    const n = clamp(Math.round(v), 1, 60);
+    DRAW.sizes[drawTool()] = n;
+    ui().brush = n;
+    paintRail();
+  };
+
+  T.setDrawColor = function (c) {
+    ui().color = c;
+    if (drawTool() === 'eraser') T.setDrawTool('brush');
+    paintRail();
+  };
+
+  T.drawMode = function (on) {
+    const bar = dbEl('drawBar');
+    if (!bar) return;
+    on = on !== false;
+    if (on === DRAW.on) { paintRail(); return; }
+    DRAW.on = on;
+    ui().drawMode = on;
+    document.body.classList.toggle('draw-mode', on);
+    bar.hidden = !on;
+    if (on) {
+      if (G.Panels && G.Panels.close) G.Panels.close();
+      /* a leftover selection silently clips every dab, which looks like the line landing somewhere else */
+      if (G.Core.hasSelection()) {
+        G.Core.clearSelection();
+        if (G.Core.toast) G.Core.toast('التحديد القديم اتلغى عشان ترسم براحتك');
+      }
+      ui().panel = 'draw';
+      ui().stroking = false;
+      T.setDrawTool(drawTool());
+    } else {
+      ui().panel = null;
+      ui().erase = false;
+      if (dbEl('dbColor')) dbEl('dbColor').hidden = true;
+      if (dbEl('dbSize')) dbEl('dbSize').hidden = true;
+      G.Render.preview();
+    }
+  };
+
+  (function wireDrawBar() {
+    const bar = dbEl('drawBar');
+    if (!bar) return;
+    const sw = dbEl('dbSw');
+    if (sw) {
+      sw.innerHTML = '';
+      DRAW.swatches.forEach((c) => {
+        const b = document.createElement('button');
+        b.style.background = c;
+        b.dataset.c = c;
+        b.setAttribute('aria-label', c);
+        b.onclick = () => { T.setDrawColor(c); const cu = dbEl('dbCustom'); if (cu) cu.value = c; };
+        sw.appendChild(b);
+      });
+    }
+    const custom = dbEl('dbCustom');
+    if (custom) custom.oninput = () => T.setDrawColor(custom.value);
+    const rng = dbEl('dbSizeRange');
+    if (rng) rng.oninput = () => T.setDrawSize(+rng.value);
+    bar.addEventListener('click', (ev) => {
+      const b = ev.target.closest('.db');
+      if (!b) return;
+      const k = b.dataset.db;
+      const cp = dbEl('dbColor'), sp = dbEl('dbSize');
+      if (k === 'pen' || k === 'brush' || k === 'eraser') {
+        T.setDrawTool(k);
+        if (cp) cp.hidden = true;
+        if (sp) sp.hidden = true;
+        return;
+      }
+      if (k === 'color') { if (sp) sp.hidden = true; if (cp) cp.hidden = !cp.hidden; return; }
+      if (k === 'size') { if (cp) cp.hidden = true; if (sp) sp.hidden = !sp.hidden; paintRail(); return; }
+      if (k === 'undo') { G.Core.undo(); return; }
+      if (k === 'redo') { G.Core.redo(); return; }
+      if (k === 'more') { if (G.Panels.drawPanel) G.Panels.drawPanel(); return; }
+      if (k === 'done') { T.drawMode(false); return; }
+    });
+    paintRail();
+  })();
 
   T.cancelDrag = function () { drag = null; paintBase = null; };
   T.getDrag = function () { return drag; };
