@@ -284,6 +284,7 @@
     if (S.hist.length > 40) S.hist.shift();
     S.histI = S.hist.length - 1;
     updateHistBtns();
+    if (G.Save && G.Save.schedule) G.Save.schedule();
   }
   function resetHistory() {
     S.hist = [{ snap: snap(), patches: [] }];
@@ -374,6 +375,7 @@
     S.activeId = 'base';
     resetCrop();
     resetHistory();
+    if (G.Save && G.Save.schedule) G.Save.schedule();
     if (G.UI) G.UI.onImageLoaded();
     return S;
   }
