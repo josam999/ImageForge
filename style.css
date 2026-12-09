@@ -304,3 +304,28 @@ canvas.curve{width:100%;max-width:300px;height:auto;border-radius:10px;border:1p
 #objFrame .of-bar{position:absolute;right:0;top:100%;margin-top:10px;display:flex;gap:8px;pointer-events:auto}
 #objFrame .of-bar button{width:40px;height:40px;border-radius:12px;border:1px solid rgba(255,255,255,.18);
   background:#1a1f2b;color:#fff;font-size:17px;line-height:1;box-shadow:0 3px 10px rgba(0,0,0,.45)}
+
+/* drawing mode: a side rail instead of the bottom sheet */
+#drawBar{position:fixed;left:8px;top:50%;transform:translateY(-50%);z-index:30;display:flex;flex-direction:column;gap:5px;
+  padding:6px;border-radius:16px;background:rgba(17,20,27,.94);border:1px solid var(--line);box-shadow:0 10px 30px rgba(0,0,0,.5)}
+#drawBar .db{width:52px;height:52px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+  border:1px solid transparent;border-radius:12px;background:transparent;color:var(--fg);font:inherit;font-size:9px;padding:0;line-height:1}
+#drawBar .db svg{width:22px;height:22px;stroke:currentColor;stroke-width:1.7;fill:none;stroke-linecap:round;stroke-linejoin:round}
+#drawBar .db.on{background:rgba(255,138,61,.18);border-color:var(--acc);color:#fff}
+#drawBar .db:active{background:rgba(255,255,255,.10)}
+#drawBar .db-dot{width:22px;height:22px;border-radius:50%;border:2px solid rgba(255,255,255,.35);display:block}
+body.draw-mode #toolbar{display:none}
+body.draw-mode #stage{padding-left:78px}
+body.draw-mode.panel-open #drawBar{display:none}
+.db-pop{position:fixed;left:78px;top:50%;transform:translateY(-50%);z-index:31;background:#171b24;border:1px solid var(--line);
+  border-radius:14px;padding:10px;box-shadow:0 10px 30px rgba(0,0,0,.55)}
+#dbColor{width:238px}
+.db-sw{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
+.db-sw button{width:32px;height:32px;border-radius:50%;border:2px solid rgba(255,255,255,.18);padding:0}
+.db-sw button.on{border-color:#fff;box-shadow:0 0 0 2px var(--acc)}
+.db-custom{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px;font-size:12px}
+.db-custom input{width:56px;height:34px;border:none;background:none;padding:0}
+#dbSize{width:200px}
+.db-size-top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}
+.db-size-top canvas{background:#0f1117;border-radius:10px;border:1px solid var(--line)}
+#dbSizeRange{width:100%}
