@@ -565,6 +565,17 @@
   }
 
   /* ---------------- text ---------------- */
+  /* a long line at the default size runs off both edges of the photo; fit it first */
+  function fitTextSize(txt, size) {
+    const box = outSize();
+    const probe = document.createElement('canvas').getContext('2d');
+    probe.font = (UI.bold ? '700 ' : '400 ') + Math.round(size) + 'px ' + (UI.font || 'system-ui');
+    const tw = probe.measureText(txt).width;
+    const max = box.w * 0.86;
+    if (tw > max && tw > 0) return Math.max(8, Math.round(size * max / tw));
+    return Math.round(size);
+  }
+
   function textPanel() {
     const html = open('text', 'نص', `
       <div class="row"><input class="num" id="txtInput" placeholder="اكتب النص هنا" style="text-align:right"></div>
@@ -595,7 +606,7 @@
         const c = S.crop;
         sel = G.Core.addAnn({
           type: 'text', x: c.x + c.w / 2, y: c.y + c.h / 2, text: inp.value,
-          size: fontSizePx(), color: UI.color, font: UI.font,
+          size: fitTextSize(inp.value, fontSizePx()), color: UI.color, font: UI.font,
           bold: UI.bold, align: UI.align, shadow: UI.shadow, curve: UI.curve || 0
         });
         G.Core.push();
