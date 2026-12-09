@@ -248,3 +248,8 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
 })(window);
+
+/* reloading or closing the tab throws away the photo and the edits: make the browser ask first */
+window.addEventListener('beforeunload', (ev) => {
+  if (window.Core && Core.S && Core.S.layers && Core.S.layers.length) { ev.preventDefault(); ev.returnValue = ''; return ''; }
+});
