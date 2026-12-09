@@ -316,10 +316,10 @@ canvas.curve{width:100%;max-width:300px;height:auto;border-radius:10px;border:1p
 #drawBar .db-dot{width:22px;height:22px;border-radius:50%;border:2px solid rgba(255,255,255,.35);display:block}
 /* the rail floats over the photo: the stage keeps its full size and the photo does not move */
 body.draw-mode.panel-open #drawBar{display:none}
-#drawBar{background:rgba(17,20,27,.62);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+#drawBar{background:rgba(14,17,23,.80)}
 #drawBar .db{background:rgba(255,255,255,.07)}
 #drawBar .db.on{background:rgba(255,138,61,.30)}
-.db-pop{position:fixed;left:78px;top:50%;transform:translateY(-50%);z-index:31;background:rgba(23,27,36,.80);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid var(--line);
+.db-pop{position:fixed;left:78px;top:50%;transform:translateY(-50%);z-index:31;background:rgba(16,19,26,.97);border:1px solid var(--line);
   border-radius:14px;padding:10px;box-shadow:0 10px 30px rgba(0,0,0,.55)}
 #dbColor{width:238px}
 .db-sw{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
@@ -333,11 +333,9 @@ body.draw-mode.panel-open #drawBar{display:none}
 #dbSizeRange{width:100%}
 
 /* ---- side rail mode: every panel's settings become circles on the screen edge ---- */
-body.rail-mode #panel{position:fixed;left:0;right:auto;top:56px;bottom:64px;width:72px;height:auto!important;max-height:none;
-  padding:6px;border-radius:0 18px 18px 0;border:1px solid rgba(255,255,255,.14);background:rgba(17,20,27,.55);
-  overflow-y:auto;overflow-x:visible;box-shadow:0 10px 30px rgba(0,0,0,.45);z-index:60}
-body.rail-mode #panel::before{content:'';position:absolute;inset:0;border-radius:inherit;background:rgba(17,20,27,.35);
-  backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);pointer-events:none;z-index:-1}
+body.rail-mode #panel{position:fixed;left:0;right:auto;top:auto;bottom:64px;width:72px;height:auto!important;
+  max-height:calc(100vh - 150px);padding:6px;border-radius:0 18px 18px 0;border:1px solid rgba(255,255,255,.14);
+  background:rgba(14,17,23,.80);overflow-y:auto;overflow-x:visible;box-shadow:0 10px 30px rgba(0,0,0,.45);z-index:60}
 body.rail-mode #panelHead{padding:0 0 4px}
 body.rail-mode #panelHead .panel-title{display:none}
 body.rail-mode #panelHead .panel-acts{justify-content:center}
@@ -352,9 +350,9 @@ body.rail-mode .rail-circ > .rail-cap{display:flex!important;flex-direction:colu
   gap:2px;font-size:9px;line-height:1.1;text-align:center;padding:2px;color:var(--fg);width:100%;height:100%}
 body.rail-mode .rail-circ > .rail-cap svg{width:20px;height:20px;stroke:currentColor;stroke-width:1.7;fill:none;stroke-linecap:round;stroke-linejoin:round}
 body.rail-mode .rail-circ.on,body.rail-mode .rail-circ.rail-open{border-color:var(--acc);background:rgba(255,138,61,.16)}
-body.rail-mode .rail-circ.rail-open{position:fixed;z-index:62;left:80px;right:auto;width:252px;height:auto;min-height:0;max-height:66vh;
-  display:block;padding:12px;overflow:auto;border-radius:16px;background:rgba(23,27,36,.82);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:1px solid rgba(255,255,255,.14);
-  box-shadow:0 14px 40px rgba(0,0,0,.6)}
+body.rail-mode .rail-circ.rail-open{position:fixed;z-index:62;left:80px;right:auto;width:206px;height:auto;min-height:0;max-height:64vh;
+  display:block;padding:40px 12px 12px;overflow:auto;border-radius:16px;background:rgba(16,19,26,.97);
+  border:1px solid rgba(255,255,255,.16);box-shadow:0 14px 40px rgba(0,0,0,.65);touch-action:none;cursor:grab}
 body.rail-mode .rail-circ.rail-open > *{display:revert!important}
 body.rail-mode .rail-circ.rail-open > .rail-cap{display:none!important}
 body.rail-mode .rail-circ.rail-open > .lbl{display:flex!important;font-size:12px;align-items:center;justify-content:space-between;width:100%}
@@ -363,5 +361,7 @@ body.rail-mode .rail-circ.rail-open > input[type=range]{display:block!important;
 body.rail-mode .rail-extra{display:none!important}
 body.rail-mode .rail-more-open .rail-extra{display:revert!important}
 body.rail-mode .rail-circ > .rail-x{display:none}
-body.rail-mode .rail-circ.rail-open > .rail-x{display:block!important;position:absolute;top:4px;inset-inline-end:4px;width:28px;height:28px;
-  border-radius:50%;background:rgba(255,255,255,.12);color:var(--tx);font-size:13px;line-height:1;z-index:3}
+body.rail-mode .rail-circ.rail-open > .rail-x{display:block!important;position:absolute;top:7px;left:8px;width:30px;height:30px;
+  border-radius:50%;background:rgba(255,255,255,.14);color:var(--tx);font-size:13px;line-height:1;z-index:3;cursor:pointer}
+body.rail-mode .rail-circ.rail-open::before{content:'';position:absolute;top:0;left:0;right:0;height:40px;
+  background:rgba(255,255,255,.05);border-radius:16px 16px 0 0;pointer-events:none}
