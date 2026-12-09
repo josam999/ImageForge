@@ -130,8 +130,10 @@
         const b = await toBlob(s.sel.canvas);
         if (b) rec.sel = { png: b, active: !!s.sel.active };
       }
+      if (dirty) badge('بيتحفظ…', 'busy');
       await idbPut(rec);
       dirty = false;
+      badge('محفوظ على جهازك');
     } catch (e) { dirty = true; warnOnce(e); }
     finally { saving = false; }
   }
@@ -208,7 +210,35 @@
     }).catch(() => {});
   }
 
-  G.Save = { schedule, save, restore, noteSource, isDirty, boot, showBar, hideBar, idbGet, idbDel };
+  /* a phone can kill the browser at any moment: write the pending change out
+     as soon as the page is hidden instead of waiting for the debounce */
+  function flush() {
+    if (!dirty) return;
+    clearTimeout(timer);
+    save().catch(() => {});
+  }
+  window.addEventListener('pagehide', flush);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flush(); });
+
+  /* a quiet badge so he can see that the work is on the device */
+  function badge(text, tone) {
+    let el = document.getElementById('saveBadge');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'saveBadge';
+      el.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);top:18px;z-index:80;pointer-events:none;' +
+        'font-size:11px;letter-spacing:.2px;padding:3px 9px;border-radius:9px;background:rgba(16,19,26,.9);' +
+        'border:1px solid rgba(255,255,255,.12);transition:opacity .35s;opacity:0';
+      document.body.appendChild(el);
+    }
+    el.textContent = text;
+    el.style.color = tone === 'busy' ? '#ffb27a' : '#8fe0a8';
+    el.style.opacity = '1';
+    clearTimeout(el._t);
+    el._t = setTimeout(() => { el.style.opacity = '0'; }, tone === 'busy' ? 4000 : 1300);
+  }
+
+  G.Save = { schedule, save, restore, noteSource, isDirty, boot, showBar, hideBar, idbGet, idbDel, flush, badge };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => setTimeout(boot, 400));
   else setTimeout(boot, 400);
 })(window);
