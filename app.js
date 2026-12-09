@@ -6,9 +6,44 @@
 
   const UI = G.UI = G.UI || {};
 
+  /* the toolbar is wider than a phone screen: it scrolls sideways, and the panel
+     sits above it so every tool stays one tap away while a panel is open */
+  let barMoved = 0;
+  function setToolbarVar() {
+    const bar = $('#toolbar');
+    const h = bar.hidden ? 0 : Math.round(bar.getBoundingClientRect().height);
+    document.documentElement.style.setProperty('--toolbarh', h + 'px');
+  }
+  window.addEventListener('resize', setToolbarVar);
+  (function toolbarDrag() {
+    const bar = $('#toolbar');
+    if (!bar) return;
+    let st = null;
+    bar.addEventListener('touchstart', (e) => {
+      if (e.touches.length !== 1) return;
+      barMoved = 0;
+      st = { x: e.touches[0].clientX, left: bar.scrollLeft };
+    }, { passive: true });
+    bar.addEventListener('touchmove', (e) => {
+      if (!st || e.touches.length !== 1) return;
+      const dx = e.touches[0].clientX - st.x;
+      if (Math.abs(dx) < 6) return;
+      if (e.cancelable) e.preventDefault();
+      bar.scrollLeft = st.left + dx;
+      barMoved = Math.abs(dx);
+    }, { passive: false });
+    bar.addEventListener('touchend', () => { st = null; });
+    bar.addEventListener('touchcancel', () => { st = null; });
+    // a swipe must not also count as a tap on the tool underneath
+    bar.addEventListener('click', (e) => {
+      if (barMoved > 12) { e.stopPropagation(); e.preventDefault(); barMoved = 0; }
+    }, true);
+  })();
+
   UI.onImageLoaded = function () {
     $('#empty').hidden = true;
     $('#toolbar').hidden = false;
+    setToolbarVar();
     const cmpBtn = $('#btnCompare');
     if (cmpBtn) cmpBtn.hidden = false;
     $('#btnSave').disabled = false;
