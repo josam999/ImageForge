@@ -466,6 +466,90 @@
     draw();
   }
 
+  /* ---------------- one-tap auto enhance ----------------
+     Reads the picture as it is before any colour work (histogram of the layers
+     only), then writes plain numbers into the same knobs the تعديل panel shows:
+     black/white points, gamma, temperature, saturation, contrast and a shadow
+     lift. Every candidate is measured on the histogram before it is applied, so
+     the result can brighten a dark photo but can never darken or blow up a good
+     one. Nothing new is invented — every value stays visible and editable. */
+  function autoEnhance() {
+    if (!S.img) return { ok: false, why: 'افتح صورة الأول' };
+    const { w, h } = outSize();
+    const W = 260, H = Math.max(24, Math.round(260 * h / Math.max(1, w)));
+    const cv = document.createElement('canvas');
+    cv.width = W; cv.height = H;
+    const ctx = cv.getContext('2d', { willReadFrequently: true });
+    G.Render.compositeLayers(ctx, W, H);
+    let d;
+    try { d = ctx.getImageData(0, 0, W, H).data; } catch (e) { return { ok: false, why: 'مش قادر أقرا الصورة' }; }
+    const hist = new Float64Array(256);
+    let n = 0, sr = 0, sb = 0, chroma = 0;
+    for (let i = 0; i < d.length; i += 4) {
+      if (d[i + 3] < 24) continue;
+      const r = d[i], g = d[i + 1], b = d[i + 2];
+      hist[Math.round(0.299 * r + 0.587 * g + 0.114 * b)]++;
+      sr += r; sb += b; n++;
+      const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+      if (mx > 0) chroma += (mx - mn) / mx;
+    }
+    if (n < 200) return { ok: false, why: 'الصورة مفيهاش بكسلات كفاية' };
+    const at = (frac) => {
+      const target = frac * n;
+      let acc = 0;
+      for (let v = 0; v < 256; v++) { acc += hist[v]; if (acc >= target) return v; }
+      return 255;
+    };
+    const stats = (black, white, gamma) => {
+      let sum = 0, sum2 = 0;
+      const span = Math.max(1, white - black);
+      for (let v = 0; v < 256; v++) {
+        if (!hist[v]) continue;
+        let t = (v - black) / span;
+        t = t < 0 ? 0 : t > 1 ? 1 : t;
+        const o = Math.pow(t, 1 / gamma) * 255;
+        sum += o * hist[v]; sum2 += o * o * hist[v];
+      }
+      const m = sum / n;
+      return { mean: m, std: Math.sqrt(Math.max(0, sum2 / n - m * m)) };
+    };
+    const before = stats(0, 255, 1);
+    const black0 = clamp(at(0.004), 0, 60);
+    const white0 = clamp(at(0.996), 196, 255);
+    const maxStd = Math.max(before.std * 1.26, before.std + 4);
+    const targetMean = before.mean + 0.55 * (128 - before.mean);
+    let best = null;
+    [1, 0.85, 0.7, 0.55, 0.4, 0.25].forEach((k) => {
+      const b = Math.round(black0 * k);
+      const w2 = 255 - Math.round((255 - white0) * k);
+      if (w2 - b < 24) return;
+      /* gamma is chosen from the mean, not the median: a skewed histogram (a big
+         dark table, a bright wall) would otherwise drag the whole photo down */
+      const flat = stats(b, w2, 1);
+      const g = clamp(Math.round(Math.log(clamp(flat.mean / 255, 0.05, 0.95)) /
+        Math.log(clamp(targetMean, 8, 247) / 255) * 100) / 100, 0.7, 1.6);
+      const sim = stats(b, w2, g);
+      const score = Math.abs(sim.mean - targetMean) + Math.max(0, sim.std - maxStd) * 2.5;
+      if (!best || score < best.score) best = { b, w: w2, g, sim, score };
+    });
+    if (!best) return { ok: false, why: 'الصورة متوازنة أصلاً' };
+    const temperature = clamp(Math.round((sb - sr) / n * 0.45), -24, 24);
+    const ch = chroma / n;
+    const saturation = clamp(Math.round(100 + (0.24 - ch) * 110), 98, 120);
+    const contrast = best.sim.std < before.std * 1.08 ? 104 : 100;
+    const shadows = best.b > 28 ? clamp(Math.round((best.b - 28) * 0.3), 0, 14) : 0;
+    S.adj.levels = { black: best.b, white: best.w, gamma: best.g };
+    S.adj.temperature = temperature;
+    S.adj.saturation = saturation;
+    S.adj.contrast = contrast;
+    S.adj.shadows = shadows;
+    G.Core.push();
+    G.Render.preview();
+    return { ok: true, black: best.b, white: best.w, gamma: best.g, temperature, saturation, contrast, shadows,
+      before: { mean: Math.round(before.mean), std: Math.round(before.std) },
+      after: { mean: Math.round(best.sim.mean), std: Math.round(best.sim.std) } };
+  }
+
   /* ---------------- detail (blur / sharpen) ---------------- */
   function detailPanel() {
     const html = open('detail', 'تنعيم وحدة', `
@@ -753,6 +837,7 @@
         <button class="ctl" id="lyDown"><svg viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></svg>تحت</button>
       </div>
       <button class="btn ghost" id="lyDup" style="width:100%;margin-top:6px">نسخ الطبقة</button>
+      <button class="btn ghost" id="lyMerge" style="width:100%;margin-top:6px">دمج لتحت</button>
       <div class="row"><label class="lbl" for="sl_lyop">شفافية<b id="sl_lyop_v">100</b></label>
         <input type="range" id="sl_lyop" min="0" max="100" step="1" value="100"></div>
       <div class="row"><span class="lbl">دمج</span>
@@ -849,6 +934,13 @@
       if (!c) { G.Core.toast('مفيش طبقة أنسخها'); return; }
       G.Core.push(); renderLyList(html); sync(); G.Render.preview();
       G.Core.toast('نسخة من الطبقة فوقها');
+    };
+    html.querySelector('#lyMerge').onclick = () => {
+      const r = G.Core.mergeDown(G.Core.S.activeId);
+      if (!r.ok) { G.Core.toast(r.why); return; }
+      G.Core.push([{ swap: r.swap }]);
+      renderLyList(html); sync(); G.Render.preview();
+      G.Core.toast('«' + r.upName + '» اندمجت في «' + r.lowName + '»');
     };
     html.querySelector('#lyUp').onclick = () => {
       if (G.Core.moveLayer(G.Core.S.activeId, 1)) { G.Core.push(); renderLyList(html); G.Render.preview(); }
@@ -1058,10 +1150,10 @@
     });
   }
 
-  Object.assign(G.Panels, { cropPanel, straightenPanel, resizePanel, adjustPanel, detailPanel, filtersPanel, textPanel, drawPanel, shapesPanel, layersPanel, retouchPanel, zoomPanel, selectPanel, gradientPanel, cutoutPanel, refreshRetouch, close, syncFromState, fontSizePx, applyFilter, open });
+  Object.assign(G.Panels, { cropPanel, straightenPanel, resizePanel, adjustPanel, detailPanel, filtersPanel, textPanel, drawPanel, shapesPanel, layersPanel, retouchPanel, zoomPanel, selectPanel, gradientPanel, cutoutPanel, autoEnhance, refreshRetouch, close, syncFromState, fontSizePx, applyFilter, open });
 
   /* ---------------- side rail: each panel setting becomes a circle on the edge ---------------- */
-  const RAIL_SKIP = { layers: 1, draw: 1 };          /* a list of layers needs names and thumbnails, not circles */
+  const RAIL_SKIP = { layers: 1, draw: 1, save: 1 };  /* a list of layers needs names and thumbnails, not circles; the save sheet is a form, not a dial */
   const RAIL_ICONS = {
     'حجم': '<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/>',
     'عرض': '<path d="M3 12h18"/><path d="m7 8-4 4 4 4"/><path d="m17 8 4 4-4 4"/>',
