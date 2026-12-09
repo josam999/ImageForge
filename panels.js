@@ -1103,8 +1103,12 @@
     document.body.classList.toggle('rail-mode', railMode);
     if (!railMode) {
       bodyEl.querySelectorAll('.rail-circ').forEach((n) => { n.classList.remove('rail-circ', 'rail-open'); });
+      panel.style.bottom = '';
       return;
     }
+    /* sit just above the tool strip so the rail never covers a tool */
+    const tb = document.getElementById('toolbar');
+    if (tb) { const tr = tb.getBoundingClientRect(); panel.style.bottom = Math.max(64, Math.round(window.innerHeight - tr.top + 8)) + 'px'; }
     let extras = 0;
     let more = bodyEl.querySelector('.rail-more');
     [...bodyEl.children].forEach((node) => {
@@ -1176,6 +1180,25 @@
       const h = Math.min(360, window.innerHeight - 140);
       circ.style.top = Math.max(60, Math.min(r.top - 8, window.innerHeight - h - 80)) + 'px';
     }, true);
+    /* the popover can be dragged by its header strip so it never has to sit on what he is editing */
+    let popDrag = null;
+    bodyEl.addEventListener('pointerdown', (ev) => {
+      const circ = ev.target.closest('.rail-circ.rail-open');
+      if (!circ) return;
+      if (ev.target.closest('input,button,select,textarea,.seg,.chips,.row')) return;
+      const r = circ.getBoundingClientRect();
+      circ.style.left = r.left + 'px';
+      circ.style.top = r.top + 'px';
+      popDrag = { node: circ, dx: ev.clientX - r.left, dy: ev.clientY - r.top };
+      try { circ.setPointerCapture(ev.pointerId); } catch (e) { /* not fatal */ }
+    });
+    window.addEventListener('pointermove', (ev) => {
+      if (!popDrag) return;
+      popDrag.node.style.left = Math.max(2, Math.min(window.innerWidth - 90, ev.clientX - popDrag.dx)) + 'px';
+      popDrag.node.style.top = Math.max(2, Math.min(window.innerHeight - 70, ev.clientY - popDrag.dy)) + 'px';
+    });
+    window.addEventListener('pointerup', () => { popDrag = null; });
+    window.addEventListener('pointercancel', () => { popDrag = null; });
     /* tapping outside a popover closes it, so the photo stays usable */
     document.getElementById('view').addEventListener('pointerdown', () => {
       bodyEl.querySelectorAll('.rail-circ.rail-open').forEach((n) => n.classList.remove('rail-open'));
