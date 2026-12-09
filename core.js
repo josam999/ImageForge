@@ -204,6 +204,74 @@
     return copy;
   }
 
+  /* ---------- merge down ----------
+     Bake the active layer into the one under it. The result is exactly what was
+     on screen only while both layers are plain: a blend mode or a mask on the
+     lower layer would have to be flattened against the pixels below it, which is
+     a different picture. The old canvas of the lower layer is kept for undo. */
+  function canMergeDown(id) {
+    const i = S.layers.findIndex(l => l.id === (id || S.activeId));
+    if (i <= 0) return { ok: false, why: 'مفيش طبقة تحت الطبقة دي' };
+    const up = S.layers[i], low = S.layers[i - 1];
+    if (!up.visible) return { ok: false, why: 'الطبقة دي مخفية — ظهّرها الأول' };
+    if ((up.blend || 'source-over') !== 'source-over' || (low.blend || 'source-over') !== 'source-over')
+      return { ok: false, why: 'الدمج محتاج وضع الدمج «عادي» في الطبقتين' };
+    if (Math.abs((low.opacity == null ? 1 : low.opacity) - 1) > 0.001)
+      return { ok: false, why: 'شفافية الطبقة اللي تحت لازم تكون ١٠٠٪' };
+    if (low.mask && low.maskOn !== false) return { ok: false, why: 'الطبقة اللي تحت عليها قناع — اقفله أو امسحه الأول' };
+    const t = low.tf;
+    if (t && (t.x || t.y || (t.s != null && t.s !== 1) || t.rot || t.fx === -1 || t.fy === -1))
+      return { ok: false, why: 'الطبقة اللي تحت متحركة أو متكبّرة — رجّعها لأصلها الأول' };
+    return { ok: true, up, low, i };
+  }
+
+  function mergeDown(id) {
+    const chk = canMergeDown(id);
+    if (!chk.ok) return chk;
+    const up = chk.up;
+    const o = oriented();
+    /* the photo has no pixels of its own until it is rasterized */
+    if (chk.low.kind === 'base') { const keep = S.activeId; rasterizeBase(); S.activeId = keep; }
+    const low = S.layers.find(l => l.id === chk.low.id);
+    if (!low) return { ok: false, why: 'مش لاقي الطبقة اللي تحت' };
+    const lowCv = S.canvases[low.id];
+    if (!lowCv) return { ok: false, why: 'الطبقة اللي تحت مفيهاش بكسلات' };
+    const W = Math.max(o.w, lowCv.width), H = Math.max(o.h, lowCv.height);
+    const out = document.createElement('canvas');
+    out.width = W; out.height = H;
+    const ctx = out.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(lowCv, 0, 0);
+    /* the upper layer, with its own mask, transform, opacity and strokes baked in */
+    const tmp = document.createElement('canvas');
+    tmp.width = W; tmp.height = H;
+    const tctx = tmp.getContext('2d');
+    const upCv = S.canvases[up.id];
+    if (upCv) tctx.drawImage(upCv, 0, 0);
+    const mk = (up.mask && up.maskOn !== false) ? maskFor(up.id) : null;
+    if (mk) {
+      tctx.globalCompositeOperation = 'destination-in';
+      tctx.drawImage(mk, 0, 0);
+      tctx.globalCompositeOperation = 'source-over';
+    }
+    ctx.save();
+    ctx.globalAlpha = up.opacity == null ? 1 : up.opacity;
+    const tf = up.tf || { x: 0, y: 0, s: 1, rot: 0 };
+    if (tf.x || tf.y || tf.s !== 1 || tf.rot || tf.fx === -1 || tf.fy === -1) {
+      ctx.translate(o.w / 2 + tf.x, o.h / 2 + tf.y);
+      ctx.rotate((tf.rot || 0) * Math.PI / 180);
+      ctx.scale(tf.s * (tf.fx || 1), tf.s * (tf.fy || 1));
+      ctx.translate(-o.w / 2, -o.h / 2);
+    }
+    ctx.drawImage(tmp, 0, 0);
+    if (up.strokes && up.strokes.length && G.Render && G.Render.drawStrokes) G.Render.drawStrokes(ctx, up.strokes);
+    ctx.restore();
+    const oldLow = S.canvases[low.id];
+    S.canvases[low.id] = out;
+    S.layers.splice(chk.i, 1);
+    S.activeId = low.id;
+    return { ok: true, swap: { layerId: low.id, before: oldLow, after: out }, upName: up.name, lowName: low.name };
+  }
+
   function moveLayer(id, dir) {
     const i = S.layers.findIndex(l => l.id === id);
     const j = i + dir;
@@ -320,6 +388,9 @@
   }
   function applyPatches(entry, dir) {
     for (const p of entry.patches) {
+      /* a merge keeps the two canvases and only swaps which one a layer points at,
+         so undoing it costs nothing but the pointer */
+      if (p.swap) { S.canvases[p.swap.layerId] = dir === 'undo' ? p.swap.before : p.swap.after; continue; }
       const cv = p.mask ? maskFor(p.layerId) : layerCanvas(p.layerId);
       if (!cv) continue;
       const ctx = cv.getContext('2d', { willReadFrequently: true });
@@ -456,6 +527,7 @@
     push, undo, redo, resetHistory, updateHistBtns, snap,
     loadFile, setImage, uid, selected, addAnn, removeAnn,
     baseLayer, addLayer, duplicateLayer, activeLayer, rasterizeBase, annBBox, layerCanvas, layerCtx, deleteLayer, moveLayer, setLayer, rotateCanvases, addMask, removeMask, maskFor,
+    mergeDown, canMergeDown,
     selCanvas, clearSelection, hasSelection, maskBBox, selectAll, invertSelection, selectionActive,
     toast, busy, nextFrame
   };
