@@ -38,7 +38,11 @@
     UI.panel = id;
     const panel = document.getElementById('panel');
     body().innerHTML = '<div class="panel-head"><span class="panel-title">' + title + '</span>' +
-      '<button class="panel-x" data-close="1">✕</button></div>' + html;
+      '<div class="panel-acts">' +
+      '<button class="panel-toggle" data-sheet-toggle="1" aria-label="تكبير أو تصغير النافذة" title="تكبير/تصغير">' +
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">' +
+      '<path d="M6 14l6-6 6 6"/></svg></button>' +
+      '<button class="panel-x" data-close="1" aria-label="إغلاق">✕</button></div></div>' + html;
     panel.style.height = '';
     panel.hidden = false;
     document.body.classList.add('panel-open');
@@ -55,6 +59,9 @@
     });
     const x = body().querySelector('[data-close]');
     if (x) x.onclick = close;
+    const tg = body().querySelector('[data-sheet-toggle]');
+    if (tg) tg.onclick = () => G.Panels.toggleSheet();
+    wireSheetDrag();
     return body();
   }
 
@@ -69,6 +76,99 @@
     if (G.Tools) G.Tools.stopCrop();
     G.Render.preview();
   }
+
+  /* ---- draggable bottom sheet ------------------------------------------
+     The whole header row is the grab target (not just the thin bar), it takes
+     touch events directly so the page cannot steal the gesture, and the
+     chevron next to the title toggles half <-> full for anyone who would
+     rather tap than drag. */
+  G.Panels = G.Panels || {};   // the rest of this file fills it in at the end
+  const SHEET_HALF = 0.5, SHEET_FULL = 0.88;
+  const vph = () => Math.round(window.visualViewport ? window.visualViewport.height : window.innerHeight);
+
+  function sheetSet(frac) {
+    const panel = document.getElementById('panel');
+    if (!panel || panel.hidden) return;
+    const h = Math.round(vph() * frac);
+    panel.style.height = h + 'px';
+    document.documentElement.style.setProperty('--panelh', h + 'px');
+    panel.dataset.sheet = frac >= 0.7 ? 'full' : 'half';
+    G.Render.preview();
+  }
+  G.Panels.sheetSet = sheetSet;
+  G.Panels.toggleSheet = function () {
+    const panel = document.getElementById('panel');
+    if (!panel || panel.hidden) return;
+    const cur = panel.getBoundingClientRect().height;
+    sheetSet(cur < vph() * 0.7 ? SHEET_FULL : SHEET_HALF);
+  };
+
+  let sheetWired = false;
+  function wireSheetDrag() {
+    if (sheetWired) return;
+    const panel = document.getElementById('panel');
+    if (!panel) return;
+    sheetWired = true;
+    const desktop = () => window.matchMedia('(min-width:900px)').matches;
+    const grabTarget = (el) => !!(el && el.closest && el.closest('.panel-grip, .panel-head') && !el.closest('button'));
+    let dragging = false, moved = false, startY = 0, startH = 0, lastH = 0;
+
+    const begin = (y) => {
+      const panelH = panel.getBoundingClientRect().height;
+      dragging = true; moved = false; startY = y; startH = panelH; lastH = panelH;
+      panel.classList.add('dragging');
+      const head = panel.querySelector('.panel-head');
+      if (head) head.classList.add('dragging');
+    };
+    const move = (y, ev) => {
+      if (!dragging) return;
+      const dy = startY - y;
+      if (!moved && Math.abs(dy) < 8) return;   // a tap on the title is not a drag
+      moved = true;
+      const h = Math.min(vph() * 0.94, Math.max(120, startH + dy));
+      lastH = h;
+      panel.style.height = Math.round(h) + 'px';
+      document.documentElement.style.setProperty('--panelh', Math.round(h) + 'px');
+      if (ev && ev.cancelable) ev.preventDefault();
+    };
+    const end = () => {
+      if (!dragging) return;
+      dragging = false;
+      panel.classList.remove('dragging');
+      const head = panel.querySelector('.panel-head');
+      if (head) head.classList.remove('dragging');
+      if (!moved) return;
+      const v = vph();
+      if (lastH < v * 0.28) { G.Panels.close(); return; }
+      const half = v * SHEET_HALF, full = v * SHEET_FULL;
+      sheetSet((Math.abs(lastH - half) <= Math.abs(lastH - full) ? half : full) / v);
+    };
+
+    // touch first: this is what a thumb on a phone produces
+    panel.addEventListener('touchstart', (e) => {
+      if (panel.hidden || desktop() || e.touches.length !== 1) return;
+      if (!grabTarget(e.target)) return;
+      begin(e.touches[0].clientY);
+    }, { passive: true });
+    panel.addEventListener('touchmove', (e) => {
+      if (!dragging || e.touches.length !== 1) return;
+      move(e.touches[0].clientY, e);
+    }, { passive: false });
+    panel.addEventListener('touchend', end);
+    panel.addEventListener('touchcancel', end);
+
+    // mouse, for the desktop-sized window
+    panel.addEventListener('mousedown', (e) => {
+      if (panel.hidden || desktop() || e.button !== 0) return;
+      if (!grabTarget(e.target)) return;
+      begin(e.clientY);
+      const onMove = (ev) => move(ev.clientY, ev);
+      const onUp = () => { end(); window.removeEventListener('mousemove', onMove); window.removeEventListener('mouseup', onUp); };
+      window.addEventListener('mousemove', onMove);
+      window.addEventListener('mouseup', onUp);
+    });
+  }
+  G.Panels.wireSheetDrag = wireSheetDrag;
 
   function slider(label, key, min, max, step, val, onInput, fmt) {
     const id = 'sl_' + key;
@@ -850,5 +950,5 @@
     });
   }
 
-  G.Panels = { cropPanel, straightenPanel, resizePanel, adjustPanel, detailPanel, filtersPanel, textPanel, drawPanel, shapesPanel, layersPanel, retouchPanel, zoomPanel, selectPanel, gradientPanel, refreshRetouch, close, syncFromState, fontSizePx, applyFilter, open };
+  Object.assign(G.Panels, { cropPanel, straightenPanel, resizePanel, adjustPanel, detailPanel, filtersPanel, textPanel, drawPanel, shapesPanel, layersPanel, retouchPanel, zoomPanel, selectPanel, gradientPanel, refreshRetouch, close, syncFromState, fontSizePx, applyFilter, open });
 })(window);
