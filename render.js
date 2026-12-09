@@ -599,8 +599,13 @@
   }
 
   /* ---------- export ---------- */
-  async function toBlob(type, quality) {
-    const { w, h } = outSize();
+  async function toBlob(type, quality, maxSide) {
+    let { w, h } = outSize();
+    if (maxSide && Math.max(w, h) > maxSide) {
+      const k = maxSide / Math.max(w, h);
+      w = Math.max(1, Math.round(w * k));
+      h = Math.max(1, Math.round(h * k));
+    }
     const cv = document.createElement('canvas');
     cv.width = w; cv.height = h;
     const ctx = cv.getContext('2d');
