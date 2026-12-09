@@ -340,6 +340,89 @@
     G.Core.push([{ layerId: l.id, x: b.x, y: b.y, before, after }]);
     G.Render.preview();
   };
+  /* ---- remove background: grow inwards from the photo's own border ------
+     No model, no server: a colour flood fill seeded from every border pixel.
+     It takes the background that is connected to the edges and leaves what is
+     enclosed by an edge, which is the honest limit of doing this locally on a
+     phone without shipping a segmentation model. */
+  T.removeBackground = function (apply) {
+    const t0 = (window.performance || Date).now();
+    const src = sampleCanvasOf();
+    const W = src.width, H = src.height;
+    const data = src.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, W, H).data;
+    // Grow from the border pixel by pixel: a pixel joins the background when it
+    // is close to the neighbour it grew from, so soft gradients keep going and a
+    // real edge stops it. The tolerance is the whole knob.
+    const tol = Math.max(3, G.UI.bgTol || 8);
+    const seen = new Uint8Array(W * H);
+    const stack = [];
+    const push = (k) => { if (!seen[k]) { seen[k] = 1; stack.push(k); } };
+    const tryPush = (k, r, g, b) => {
+      if (seen[k]) return;
+      const i = k * 4;
+      if (Math.abs(data[i] - r) + Math.abs(data[i + 1] - g) + Math.abs(data[i + 2] - b) > tol) return;
+      seen[k] = 1; stack.push(k);
+    };
+    for (let x = 0; x < W; x++) { push(x); push((H - 1) * W + x); }
+    for (let y = 0; y < H; y++) { push(y * W); push(y * W + W - 1); }
+    while (stack.length) {
+      const k = stack.pop();
+      const i = k * 4, r = data[i], g = data[i + 1], b = data[i + 2];
+      const x = k % W, y = (k - x) / W;
+      if (x > 0) tryPush(k - 1, r, g, b);
+      if (x < W - 1) tryPush(k + 1, r, g, b);
+      if (y > 0) tryPush(k - W, r, g, b);
+      if (y < H - 1) tryPush(k + W, r, g, b);
+    }
+
+    const m = maskCanvas();
+    const mctx = m.getContext('2d', { willReadFrequently: true });
+    const img = mctx.createImageData(W, H);
+    let count = 0;
+    for (let k = 0; k < W * H; k++) {
+      if (!seen[k]) continue;
+      count++;
+      const i = k * 4;
+      img.data[i] = 255; img.data[i + 1] = 255; img.data[i + 2] = 255; img.data[i + 3] = 255;
+    }
+    mctx.putImageData(img, 0, 0);
+    G.Core.selectionActive(true);
+    const pct = Math.round(count / (W * H) * 100);
+    if (!apply) {
+      G.Render.preview();
+      return { ms: Math.round((window.performance || Date).now() - t0), pct, applied: false };
+    }
+
+    // feather the edge so the cutout does not look cut with scissors
+    let maskUsed = m;
+    const feather = G.UI.bgFeather == null ? 2 : G.UI.bgFeather;
+    if (feather > 0) {
+      const fcv = document.createElement('canvas');
+      fcv.width = W; fcv.height = H;
+      const fx = fcv.getContext('2d');
+      if ('filter' in fx) { fx.filter = 'blur(' + feather + 'px)'; }
+      fx.drawImage(m, 0, 0);
+      maskUsed = fcv;
+    }
+
+    let l = G.Core.activeLayer();
+    if (!l) return { ms: 0, pct, applied: false };
+    if (l.kind === 'base') l = G.Core.rasterizeBase();
+    const cv = G.Core.layerCanvas(l.id);
+    if (!cv) return { ms: 0, pct, applied: false };
+    const b = G.Core.maskBBox() || { x: 0, y: 0, w: cv.width, h: cv.height };
+    const ctx = cv.getContext('2d', { willReadFrequently: true });
+    const before = ctx.getImageData(b.x, b.y, b.w, b.h);
+    ctx.save();
+    ctx.globalCompositeOperation = 'destination-out';
+    ctx.drawImage(maskUsed, 0, 0);
+    ctx.restore();
+    const after = ctx.getImageData(b.x, b.y, b.w, b.h);
+    G.Core.push([{ layerId: l.id, x: b.x, y: b.y, before, after }]);
+    G.Render.preview();
+    return { ms: Math.round((window.performance || Date).now() - t0), pct, applied: true };
+  };
+
   T.cropToSelection = function () {
     const b = G.Core.maskBBox();
     if (!b) { G.Core.toast('مفيش تحديد'); return; }
@@ -683,7 +766,7 @@
           const a = G.Core.addAnn({
             type: 'text', x: p.x, y: p.y, text: 'نص جديد',
             size: G.Panels.fontSizePx(), color: G.UI.color, font: G.UI.font,
-            bold: G.UI.bold, align: G.UI.align, shadow: G.UI.shadow
+            bold: G.UI.bold, align: G.UI.align, shadow: G.UI.shadow, curve: G.UI.curve || 0
           });
           drag = { mode: 'moveAnn', id: a.id, start: p, orig: { x: a.x, y: a.y } };
           syncTextInput(a);
