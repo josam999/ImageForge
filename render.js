@@ -576,7 +576,9 @@
     const cssW = Math.max(40, Math.round(ow * fit * zoom));
     const cssH = Math.max(40, Math.round(oh * fit * zoom));
     let pxW = Math.round(cssW * dpr), pxH = Math.round(cssH * dpr);
-    const maxPx = 2200;
+    // while a finger is down the preview is redrawn every frame; a lower pixel
+    // budget keeps a 12MP layer from stuttering, and the sharp pass lands on release
+    const maxPx = (G.UI && G.UI.stroking) ? 1300 : 2200;
     if (Math.max(pxW, pxH) > maxPx) {
       const k = maxPx / Math.max(pxW, pxH);
       pxW = Math.round(pxW * k); pxH = Math.round(pxH * k);
