@@ -337,6 +337,7 @@ body.rail-mode #panel{position:fixed;left:0;right:auto;top:auto;bottom:64px;widt
   max-height:calc(100vh - 150px);padding:6px;border-radius:0 18px 18px 0;border:1px solid rgba(255,255,255,.14);
   background:rgba(14,17,23,.80);overflow-y:auto;overflow-x:visible;box-shadow:0 10px 30px rgba(0,0,0,.45);z-index:60}
 body.rail-mode #panelHead{padding:0 0 4px}
+body.rail-mode #panelGrip{display:none}
 body.rail-mode #panelHead .panel-title{display:none}
 body.rail-mode #panelHead .panel-acts{justify-content:center}
 body.rail-mode #panelHead .panel-toggle{display:none}
