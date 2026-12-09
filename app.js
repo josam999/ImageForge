@@ -143,6 +143,8 @@
       if (!b.dataset.tool) return;
       if (!S.img) { openFilePicker(); return; }
       const t = b.dataset.tool;
+      if (t === 'draw') { G.Tools.drawMode(true); return; }
+      if (G.UI.drawMode) G.Tools.drawMode(false);
       if (G.UI.panel === t) { G.Panels.close(); return; }
       G.Tools.stopCrop();
       tools[t]();
