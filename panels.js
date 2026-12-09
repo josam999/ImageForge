@@ -37,12 +37,14 @@
   function open(id, title, html) {
     UI.panel = id;
     const panel = document.getElementById('panel');
-    body().innerHTML = '<div class="panel-head"><span class="panel-title">' + title + '</span>' +
+    const head = document.getElementById('panelHead');
+    head.innerHTML = '<div class="panel-head"><span class="panel-title">' + title + '</span>' +
       '<div class="panel-acts">' +
       '<button class="panel-toggle" data-sheet-toggle="1" aria-label="تكبير أو تصغير النافذة" title="تكبير/تصغير">' +
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">' +
       '<path d="M6 14l6-6 6 6"/></svg></button>' +
-      '<button class="panel-x" data-close="1" aria-label="إغلاق">✕</button></div></div>' + html;
+      '<button class="panel-x" data-close="1" aria-label="إغلاق">✕</button></div></div>';
+    body().innerHTML = html;
     panel.style.height = '';
     panel.hidden = false;
     document.body.classList.add('panel-open');
@@ -57,9 +59,9 @@
       document.documentElement.style.setProperty('--panelh', h + 'px');
       G.Render.preview();
     });
-    const x = body().querySelector('[data-close]');
+    const x = head.querySelector('[data-close]');
     if (x) x.onclick = close;
-    const tg = body().querySelector('[data-sheet-toggle]');
+    const tg = head.querySelector('[data-sheet-toggle]');
     if (tg) tg.onclick = () => G.Panels.toggleSheet();
     wireSheetDrag();
     return body();
