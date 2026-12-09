@@ -285,34 +285,49 @@
     ctx.drawImage(tmp, x, y);
   }
 
-  /* one dab per step along the segment so a fast drag still paints a line */
+  /* one dab at a point on the current paint target */
+  function paintAt(t, l, p) {
+    if (drag.tool === 'brush' || drag.tool === 'eraser') {
+      paintDab(t.cv, p, (c) => {
+        c.save();
+        if (t.isMask) {
+          const hide = drag.tool === 'eraser' || G.UI.maskErase;
+          c.globalCompositeOperation = hide ? 'destination-out' : 'source-over';
+          c.fillStyle = '#fff';
+        } else {
+          c.globalCompositeOperation = drag.tool === 'eraser' ? 'destination-out' : 'source-over';
+          c.fillStyle = G.UI.color;
+        }
+        c.globalAlpha = G.UI.opacity == null ? 1 : G.UI.opacity;
+        stamp(c, p, { hardness: G.UI.hardness == null ? 1 : G.UI.hardness });
+        c.restore();
+      });
+    } else {
+      pixelOp(l, p, drag.tool);
+    }
+    growBBox(p, brushWidth());
+  }
+
+  /* one dab per step along a quadratic curve through the midpoints of the sampled
+     points (midpoint technique), so a fast flick comes out as a curve, not a polygon */
+  function strokeCurve(t, l, a, c, b) {
+    const spacing = Math.max(1, brushWidth() * 0.22);
+    const len = Math.hypot(c.x - a.x, c.y - a.y) + Math.hypot(b.x - c.x, b.y - c.y);
+    const steps = Math.max(1, Math.min(900, Math.ceil(len / spacing)));
+    for (let i = 1; i <= steps; i++) {
+      const s = i / steps, u = 1 - s;
+      paintAt(t, l, {
+        x: u * u * a.x + 2 * u * s * c.x + s * s * b.x,
+        y: u * u * a.y + 2 * u * s * c.y + s * s * b.y
+      });
+    }
+  }
+
   function strokeTo(l, from, to) {
     const t = drag.target || paintTarget(l);
-    const spacing = Math.max(1, brushWidth() * 0.22);
-    const dist = Math.hypot(to.x - from.x, to.y - from.y);
-    const steps = Math.max(1, Math.min(600, Math.ceil(dist / spacing)));
-    for (let i = 1; i <= steps; i++) {
-      const p = { x: from.x + (to.x - from.x) * i / steps, y: from.y + (to.y - from.y) * i / steps };
-      if (drag.tool === 'brush' || drag.tool === 'eraser') {
-        paintDab(t.cv, p, (c) => {
-          c.save();
-          if (t.isMask) {
-            const hide = drag.tool === 'eraser' || G.UI.maskErase;
-            c.globalCompositeOperation = hide ? 'destination-out' : 'source-over';
-            c.fillStyle = '#fff';
-          } else {
-            c.globalCompositeOperation = drag.tool === 'eraser' ? 'destination-out' : 'source-over';
-            c.fillStyle = G.UI.color;
-          }
-          c.globalAlpha = G.UI.opacity == null ? 1 : G.UI.opacity;
-          stamp(c, p, { hardness: G.UI.hardness == null ? 1 : G.UI.hardness });
-          c.restore();
-        });
-      } else {
-        pixelOp(l, p, drag.tool);
-      }
-      growBBox(p, brushWidth());
-    }
+    const mid = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 };
+    strokeCurve(t, l, drag.mid || from, from, mid);
+    drag.mid = mid;
   }
 
   T.clearSelection = function () {
@@ -817,6 +832,7 @@
           G.UI.cloneOffset = { dx: G.UI.srcPoint.x - op.x, dy: G.UI.srcPoint.y - op.y };
         }
         drag.last = { x: op.x - 0.01, y: op.y };
+        drag.mid = { x: drag.last.x, y: drag.last.y };
         drag.pending = true;   // the first dab waits: a long press turns into the frame instead
         if (!G.UI.cloneOffset && (drag.tool === 'clone' || drag.tool === 'heal')) {
           G.Core.toast('دوس "حدد المصدر" الأول وبعدين دوس على مكان المصدر');
@@ -865,13 +881,18 @@
       if (drag.mode === 'paint') {
         const l = S.layers.find(x => x.id === drag.id);
         if (!l) return;
-        const op = toOri(p);
-        if ((drag.tool === 'clone' || drag.tool === 'heal') && G.UI.srcPoint) {
-          G.UI.cloneOffset = { dx: G.UI.srcPoint.x - op.x, dy: G.UI.srcPoint.y - op.y };
+        /* every sample the phone collected between frames, not just the latest one */
+        const samples = (typeof ev.getCoalescedEvents === 'function' && ev.getCoalescedEvents().length)
+          ? ev.getCoalescedEvents() : [ev];
+        for (const sample of samples) {
+          const op = toOri(toDoc(sample));
+          if ((drag.tool === 'clone' || drag.tool === 'heal') && G.UI.srcPoint) {
+            G.UI.cloneOffset = { dx: G.UI.srcPoint.x - op.x, dy: G.UI.srcPoint.y - op.y };
+          }
+          drag.pending = false;
+          strokeTo(l, drag.last || op, op);
+          drag.last = op;
         }
-        drag.pending = false;
-        strokeTo(l, drag.last || op, op);
-        drag.last = op;
         G.Render.preview();
         ev.preventDefault();
         return;
@@ -953,7 +974,13 @@
       }
       if (drag.mode === 'paint') {
         const l = S.layers.find(x => x.id === drag.id);
-        if (l) endPaint(l);
+        if (l) {
+          /* carry the curve to the last real point so the stroke reaches the finger */
+          if (drag.mid && drag.last && (drag.mid.x !== drag.last.x || drag.mid.y !== drag.last.y)) {
+            strokeCurve(drag.target || paintTarget(l), l, drag.mid, drag.last, drag.last);
+          }
+          endPaint(l);
+        }
       } else if (drag.mode === 'shape' || drag.mode === 'moveAnn' || drag.mode === 'moveShape') {
         G.Core.push();
       }
