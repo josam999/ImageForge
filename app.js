@@ -18,19 +18,49 @@
   (function toolbarDrag() {
     const bar = $('#toolbar');
     if (!bar) return;
+    /* The strip is wider than the phone. Chrome on Android pans it natively, but
+       when it does not (or the drag is swallowed) we move it ourselves. The sign
+       is never assumed: the browser's own scrollLeft model for RTL is measured
+       first, then a logical offset (0 = first item, max = last item) is mapped
+       back onto it, so the strip always follows the thumb in both directions. */
+    const rtl = () => getComputedStyle(bar).direction === 'rtl';
+    let negModel = null;
+    function detectModel() {
+      if (negModel !== null) return negModel;
+      const keep = bar.scrollLeft;
+      bar.scrollLeft = -1;
+      negModel = bar.scrollLeft < 0;
+      bar.scrollLeft = keep;
+      return negModel;
+    }
+    const maxScroll = () => Math.max(0, bar.scrollWidth - bar.clientWidth);
+    function toLogical(v) {
+      if (!rtl()) return v;
+      return detectModel() ? -v : maxScroll() - v;
+    }
+    function toLeft(l) {
+      const lim = maxScroll();
+      const val = Math.max(0, Math.min(lim, l));
+      if (!rtl()) return val;
+      return detectModel() ? -val : lim - val;
+    }
     let st = null;
     bar.addEventListener('touchstart', (e) => {
       if (e.touches.length !== 1) return;
       barMoved = 0;
-      st = { x: e.touches[0].clientX, left: bar.scrollLeft };
+      st = { x: e.touches[0].clientX, expected: bar.scrollLeft, logical: toLogical(bar.scrollLeft), native: false };
     }, { passive: true });
     bar.addEventListener('touchmove', (e) => {
       if (!st || e.touches.length !== 1) return;
       const dx = e.touches[0].clientX - st.x;
       if (Math.abs(dx) < 6) return;
-      if (e.cancelable) e.preventDefault();
-      bar.scrollLeft = st.left + dx;
+      // if the browser moved it somewhere we did not put it, it is panning natively: leave it alone
+      if (Math.abs(bar.scrollLeft - st.expected) > 1) st.native = true;
       barMoved = Math.abs(dx);
+      if (st.native) return;
+      if (e.cancelable) e.preventDefault();
+      bar.scrollLeft = toLeft(st.logical - dx);   // thumb drags left -> later tools come in
+      st.expected = bar.scrollLeft;
     }, { passive: false });
     bar.addEventListener('touchend', () => { st = null; });
     bar.addEventListener('touchcancel', () => { st = null; });
