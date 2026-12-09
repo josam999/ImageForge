@@ -44,10 +44,37 @@
     ov.style.background = parts.join(',') || 'transparent';
   }
 
+  /* the shooting screen must cover what the phone actually shows, not what
+     layout viewport says: browser bars shrink visualViewport and 100vh lies. */
+  function fitCamera() {
+    const el = document.getElementById('camera');
+    if (!el || el.hidden) return;
+    const vv = window.visualViewport;
+    const h = Math.round(vv ? vv.height : window.innerHeight);
+    const w = Math.round(vv ? vv.width : window.innerWidth);
+    el.style.height = h + 'px';
+    el.style.width = w + 'px';
+    el.style.top = Math.round(vv ? vv.offsetTop : 0) + 'px';
+    el.style.left = Math.round(vv ? vv.offsetLeft : 0) + 'px';
+    el.style.right = 'auto';
+    el.style.bottom = 'auto';
+    window.__camFit = { h, w, vvH: vv ? Math.round(vv.height) : null, iH: window.innerHeight,
+      top: Math.round(vv ? vv.offsetTop : 0) };
+  }
+  Cam.fit = fitCamera;
+  addEventListener('resize', fitCamera);
+  addEventListener('orientationchange', () => setTimeout(fitCamera, 120));
+  if (window.visualViewport) {
+    visualViewport.addEventListener('resize', fitCamera);
+    visualViewport.addEventListener('scroll', fitCamera);
+  }
+
   Cam.open = async function () {
     const el = document.getElementById('camera');
     el.hidden = false;
     Cam.isOpen = true;
+    document.body.classList.add('cam-open');
+    fitCamera();
     buildChips();
     try {
       await startStream();
@@ -83,6 +110,7 @@
     stopStream();
     document.getElementById('camera').hidden = true;
     document.getElementById('camAdjust').hidden = true;
+    document.body.classList.remove('cam-open');
     Cam.isOpen = false;
   }
 
