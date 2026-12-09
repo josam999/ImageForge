@@ -513,6 +513,13 @@
     opts = opts || {};
     ctx.clearRect(0, 0, W, H);
     if (!S.img || !S.crop) return;
+    if (opts.original) {          // before/after: the photo exactly as it came in
+      ctx.save();
+      stageTransform(ctx, W, H);
+      drawSource(ctx);
+      ctx.restore();
+      return;
+    }
 
     const L = scratch('L', W, H);
     compositeLayers(L.ctx, W, H);
@@ -584,7 +591,8 @@
     if (wr) wr.classList.toggle('zoomed', zoomed);
     S.viewScale = pxW / ow;
     const ctx = cv.getContext('2d');
-    drawAll(ctx, pxW, pxH, { overlay: (G.UI && G.UI.panel === 'select') || G.Core.hasSelection() });
+    drawAll(ctx, pxW, pxH, { overlay: (G.UI && G.UI.panel === 'select') || G.Core.hasSelection(),
+      original: !!(G.UI && G.UI.compare) });
     if (G.UI && G.UI.afterRender) G.UI.afterRender();
   }
 
