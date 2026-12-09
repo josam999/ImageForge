@@ -8,6 +8,7 @@
   const T = G.Tools = {};
   let cropState = null;
   let drag = null;
+  let activePtr = null;   // the pointer that owns the current stroke; a second finger is ignored
   let paintBase = null;     // canvas copy of the layer before the current stroke
 
   const view = () => document.getElementById('view');
@@ -459,6 +460,7 @@
   }
 
   function beginPaint(layer) {
+    G.UI.stroking = true;
     const t = paintTarget(layer);
     const cv = t.cv;
     if (!cv) return;
@@ -477,7 +479,8 @@
   }
 
   function endPaint(layer) {
-    if (!paintBase || !drag.bbox) { paintBase = null; return; }
+    G.UI.stroking = false;
+    if (!paintBase || !drag.bbox) { paintBase = null; G.Render.preview(); return; }
     const t = drag.target || paintTarget(layer);
     const cv = t.cv;
     const ctx = cv.getContext('2d', { willReadFrequently: true });
@@ -753,6 +756,8 @@
       if (!S.img) return;
       const panel = G.UI.panel;
       if (panel === 'crop') return;
+      if (activePtr !== null && activePtr !== ev.pointerId) return;   // a second finger must not hijack the stroke
+      activePtr = ev.pointerId;
       const p = toDoc(ev);
       cv.setPointerCapture(ev.pointerId);
 
@@ -802,9 +807,10 @@
           ev.preventDefault();
           return;
         }
-        const l = paintLayer(panel === 'retouch');
+        const erase = panel === 'draw' && G.UI.erase;
+        const l = paintLayer(panel === 'retouch' || erase);
         if (!l) return;
-        drag = { mode: 'paint', id: l.id, tool: panel === 'retouch' ? G.UI.retouch : 'brush' };
+        drag = { mode: 'paint', id: l.id, tool: panel === 'retouch' ? G.UI.retouch : (erase ? 'eraser' : 'brush') };
         beginPaint(l);
         const op = toOri(p);
         if ((drag.tool === 'clone' || drag.tool === 'heal') && G.UI.srcPoint) {
@@ -853,6 +859,7 @@
     });
 
     cv.addEventListener('pointermove', (ev) => {
+      if (activePtr !== null && ev.pointerId !== activePtr) return;
       if (!drag || !S.img) return;
       const p = toDoc(ev);
       if (drag.mode === 'paint') {
@@ -903,7 +910,9 @@
       ev.preventDefault();
     });
 
-    const end = () => {
+    const end = (ev) => {
+      if (ev && activePtr !== null && ev.pointerId !== activePtr) return;
+      activePtr = null;
       if (!drag) return;
       if (drag.mode === 'paint' && drag.pending) {
         const l = S.layers.find(x => x.id === drag.id);
@@ -965,6 +974,9 @@
       if (ev.pointerType !== 'touch') return;
       pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
       if (pts.size === 2) {
+        if (drag && drag.mode === 'paint') { const l = S.layers.find(x => x.id === drag.id); if (l) endPaint(l); }
+        drag = null;
+        activePtr = null;
         const [a, b] = [...pts.values()];
         pinch = {
           d: Math.hypot(a.x - b.x, a.y - b.y) || 1,
