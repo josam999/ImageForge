@@ -9,7 +9,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg">
 <link rel="apple-touch-icon" href="icon.svg">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=22">
 </head>
 <body>
 
@@ -76,6 +76,16 @@
   <button class="tool" id="lensLink"><svg viewBox="0 0 24 24"><path d="M4 9c1.5-2 3.2-3 5-3s3 1 4 2c1-1 2.2-2 4-2s3.5 1 5 3"/><path d="M3 12h3l1.5 4h11L20 12h1"/><circle cx="9" cy="12" r="1.2"/><circle cx="15" cy="12" r="1.2"/></svg><span>عدسات</span></button>
 </nav>
 
+<div id="pickOverlay" hidden>
+  <div class="pick-card">
+    <div class="pick-title">اختار صورة من الجوال</div>
+    <p class="pick-sub">الصورة بتفضل على جهازك. مفيش رفع لأي سيرفر.</p>
+    <button class="btn" id="pickChoose">اختار صورة من المعرض</button>
+    <button class="btn ghost" id="pickCamera">افتح الكاميرا</button>
+    <button class="btn ghost" id="pickLens">عدسات الكاميرا</button>
+  </div>
+</div>
+
 <div id="panel" hidden>
   <div class="panel-grip" id="panelGrip"></div>
   <div id="panelBody"></div>
@@ -109,13 +119,13 @@
 <div id="dropHint" hidden>سيب الصورة هنا</div>
 <div id="busy" hidden><div class="spinner"></div><span id="busyText">جاري التنفيذ…</span></div>
 
-<script src="presets.js"></script>
-<script src="core.js"></script>
-<script src="render.js"></script>
-<script src="tools.js"></script>
-<script src="frame.js"></script>
-<script src="panels.js"></script>
-<script src="camera.js"></script>
-<script src="app.js"></script>
+<script src="presets.js?v=22"></script>
+<script src="core.js?v=22"></script>
+<script src="render.js?v=22"></script>
+<script src="tools.js?v=22"></script>
+<script src="frame.js?v=22"></script>
+<script src="panels.js?v=22"></script>
+<script src="camera.js?v=22"></script>
+<script src="app.js?v=22"></script>
 </body>
 </html>
