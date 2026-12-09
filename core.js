@@ -177,6 +177,33 @@
     if (S.activeId === id) S.activeId = (S.layers[Math.min(i, S.layers.length - 1)] || S.layers[0]).id;
     return true;
   }
+  /* copy a layer with its pixels and its mask, right above the original */
+  function duplicateLayer(id) {
+    const l = S.layers.find(x => x.id === (id || S.activeId));
+    if (!l) return null;
+    const nid = uid('l');
+    const copy = Object.assign({}, l, { id: nid, name: (l.name || 'طبقة') + ' نسخة' });
+    copy.strokes = JSON.parse(JSON.stringify(l.strokes || []));
+    copy.tf = l.tf ? Object.assign({}, l.tf) : null;
+    const src = S.canvases[l.id];
+    if (src) {
+      const cv = document.createElement('canvas');
+      cv.width = src.width; cv.height = src.height;
+      cv.getContext('2d').drawImage(src, 0, 0);
+      S.canvases[nid] = cv;
+    }
+    const m = S.masks && S.masks[l.id];
+    if (m && m.width) {
+      const mc = document.createElement('canvas');
+      mc.width = m.width; mc.height = m.height;
+      mc.getContext('2d').drawImage(m, 0, 0);
+      S.masks[nid] = mc;
+    }
+    S.layers.splice(S.layers.indexOf(l) + 1, 0, copy);
+    S.activeId = nid;
+    return copy;
+  }
+
   function moveLayer(id, dir) {
     const i = S.layers.findIndex(l => l.id === id);
     const j = i + dir;
@@ -428,7 +455,7 @@
     S, oriented, outSize, resetCrop, rotateCrop, flipCrop,
     push, undo, redo, resetHistory, updateHistBtns, snap,
     loadFile, setImage, uid, selected, addAnn, removeAnn,
-    baseLayer, addLayer, activeLayer, rasterizeBase, annBBox, layerCanvas, layerCtx, deleteLayer, moveLayer, setLayer, rotateCanvases, addMask, removeMask, maskFor,
+    baseLayer, addLayer, duplicateLayer, activeLayer, rasterizeBase, annBBox, layerCanvas, layerCtx, deleteLayer, moveLayer, setLayer, rotateCanvases, addMask, removeMask, maskFor,
     selCanvas, clearSelection, hasSelection, maskBBox, selectAll, invertSelection, selectionActive,
     toast, busy, nextFrame
   };
