@@ -39,11 +39,17 @@
     const panel = document.getElementById('panel');
     body().innerHTML = '<div class="panel-head"><span class="panel-title">' + title + '</span>' +
       '<button class="panel-x" data-close="1">✕</button></div>' + html;
+    panel.style.height = '';
     panel.hidden = false;
     document.body.classList.add('panel-open');
     $$('.tool').forEach(b => b.classList.toggle('on', b.dataset.tool === id));
     requestAnimationFrame(() => {
-      const h = panel.getBoundingClientRect().height;
+      // open at a comfortable height; dragging the grip can grow it to full
+      const vh = Math.round(window.visualViewport ? window.visualViewport.height : window.innerHeight);
+      const nat = panel.getBoundingClientRect().height;
+      const cap = Math.round(vh * 0.62);
+      const h = Math.min(nat, cap);
+      if (nat > cap) panel.style.height = h + 'px';
       document.documentElement.style.setProperty('--panelh', h + 'px');
       G.Render.preview();
     });
@@ -55,6 +61,7 @@
   function close() {
     const panel = document.getElementById('panel');
     panel.hidden = true;
+    panel.style.height = '';
     document.body.classList.remove('panel-open');
     document.documentElement.style.setProperty('--panelh', '0px');
     UI.panel = null;
