@@ -64,6 +64,7 @@
   function handleFiles(files) {
     const f = files && files[0];
     if (!f) return;
+    if (G.Save) { G.Save.noteSource(f); G.Save.hideBar(); }
     const po = document.getElementById('pickOverlay');
     if (po) po.hidden = true;
     G.Core.busy(true, 'بفتح الصورة…');
@@ -251,5 +252,7 @@
 
 /* reloading or closing the tab throws away the photo and the edits: make the browser ask first */
 window.addEventListener('beforeunload', (ev) => {
-  if (window.Core && Core.S && Core.S.layers && Core.S.layers.length) { ev.preventDefault(); ev.returnValue = ''; return ''; }
+  if (window.Core && Core.S && Core.S.layers && Core.S.layers.length && (!window.Save || Save.isDirty())) {
+    ev.preventDefault(); ev.returnValue = ''; return '';
+  }
 });
