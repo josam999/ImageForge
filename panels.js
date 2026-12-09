@@ -157,6 +157,36 @@
     panel.addEventListener('touchend', end);
     panel.addEventListener('touchcancel', end);
 
+    /* A vertical thumb drag that starts on a slider does nothing in Chrome: the
+       range input swallows the gesture, so the panel never scrolls and the lower
+       controls (13 sliders in تعديل الألوان) are unreachable. Scroll the panel by
+       hand for vertical drags that start on a slider; leave horizontal drags alone
+       so the slider itself still works. */
+    let bodyScroll = null;
+    const bodyEl = () => document.getElementById('panelBody');
+    panel.addEventListener('touchstart', (e) => {
+      const t = e.target;
+      if (!t || !t.closest || !t.closest('#panelBody input[type=range]')) return;
+      if (e.touches.length !== 1) return;
+      bodyScroll = { y: e.touches[0].clientY, x: e.touches[0].clientX,
+        top: bodyEl().scrollTop, axis: null };
+    }, { passive: true });
+    panel.addEventListener('touchmove', (e) => {
+      if (!bodyScroll || e.touches.length !== 1) return;
+      const dy = bodyScroll.y - e.touches[0].clientY;
+      const dx = e.touches[0].clientX - bodyScroll.x;
+      if (!bodyScroll.axis) {
+        if (Math.abs(dy) < 10 && Math.abs(dx) < 10) return;
+        bodyScroll.axis = Math.abs(dy) > Math.abs(dx) * 1.2 ? 'y' : 'x';
+      }
+      if (bodyScroll.axis !== 'y') return;
+      if (e.cancelable) e.preventDefault();
+      bodyEl().scrollTop = bodyScroll.top + dy;
+    }, { passive: false });
+    const endBodyScroll = () => { bodyScroll = null; };
+    panel.addEventListener('touchend', endBodyScroll);
+    panel.addEventListener('touchcancel', endBodyScroll);
+
     // mouse, for the desktop-sized window
     panel.addEventListener('mousedown', (e) => {
       if (panel.hidden || desktop() || e.button !== 0) return;
