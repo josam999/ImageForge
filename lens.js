@@ -679,15 +679,8 @@ function showShot(cv) {
       document.body.appendChild(a); a.click(); a.remove();
     };
     document.getElementById('shotEditor').onclick = () => {
-      // JPEG keeps the hand-off well under the sessionStorage quota
-      let data = null;
-      try { data = cv.toDataURL('image/jpeg', 0.92); } catch (e) {}
-      if (!data) { data = url; }
-      try { sessionStorage.setItem('forge_lens', data); } catch (e) {
-        alert('مش قادر أمرر الصورة للمحرر — احفظها من هنا');
-        return;
-      }
-      location.href = 'index.html?from=lens';
+      // no hand-off: go to the editor and let him pick his own photo from the gallery
+      location.href = 'index.html?pick=1';
     };
     document.getElementById('shotBack').onclick = () => {
       document.getElementById('shot').style.display = 'none';
@@ -698,17 +691,34 @@ function showShot(cv) {
 
 document.getElementById('shoot').onclick = () => showShot(bake());
 document.getElementById('openEditor').onclick = () => {
-  const cv = bake();
-  let data = null;
-  try { data = cv.toDataURL('image/jpeg', 0.92); } catch (e) {}
-  if (data) {
-    try { sessionStorage.setItem('forge_lens', data); } catch (e) {
-      alert('مش قادر أمرر الصورة للمحرر — احفظها من هنا');
-      return;
-    }
-    location.href = 'index.html?from=lens';
-  }
+  // open the editor page itself, with the gallery picker ready there.
+  // nothing is captured from this screen and nothing is auto-loaded.
+  location.href = 'index.html?pick=1';
 };
+
+/* fill the real visible viewport (browser bars, keyboard, rotation) */
+function fitStage() {
+  const st = document.getElementById('stage');
+  const vv = window.visualViewport;
+  const h = Math.round(vv ? vv.height : window.innerHeight);
+  const w = Math.round(vv ? vv.width : window.innerWidth);
+  const top = Math.round(vv ? vv.offsetTop : 0);
+  const left = Math.round(vv ? vv.offsetLeft : 0);
+  st.style.height = h + 'px';
+  st.style.width = w + 'px';
+  st.style.top = top + 'px';
+  st.style.left = left + 'px';
+  st.style.right = 'auto';
+  st.style.bottom = 'auto';
+  window.__stageFit = { h, w, top, left, vvH: vv ? Math.round(vv.height) : null, iH: window.innerHeight };
+}
+fitStage();
+addEventListener('resize', fitStage);
+addEventListener('orientationchange', () => setTimeout(fitStage, 120));
+if (window.visualViewport) {
+  visualViewport.addEventListener('resize', fitStage);
+  visualViewport.addEventListener('scroll', fitStage);
+}
 document.getElementById('flip').onclick = async () => {
   facing = facing === 'user' ? 'environment' : 'user';
   mirrored = facing === 'user';
