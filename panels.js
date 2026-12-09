@@ -265,7 +265,7 @@
         <button class="ctl ${S.flipV ? 'on' : ''}" id="flipV"><svg viewBox="0 0 24 24"><path d="M3 12h18"/><path d="M7 9 12 4l5 5z"/><path d="m7 15 5 5 5-5z"/></svg>قلب رأسي</button>
       </div>
       <p class="hint">الميل هنا بيزوّم الصورة تلقائي عشان ما يبانش فراغ في الأطراف. اسحب الشريط أو استخدم الأزرار.</p>`);
-    bindSlider('angle', (v) => { S.angle = v; G.Render.preview(); }, v => v.toFixed(1) + '°');
+    bindSlider('angle', (v, done) => { S.angle = v; G.Render.preview(); if (done) G.Core.push(); }, v => v.toFixed(1) + '°');
     h.querySelector('#rotL').onclick = () => G.Tools.rotateQuarter(-1);
     h.querySelector('#rotR').onclick = () => G.Tools.rotateQuarter(1);
     h.querySelector('#flipH').onclick = (e) => { G.Core.flipCrop('h'); S.flipH = !S.flipH; e.currentTarget.classList.toggle('on', S.flipH); G.Core.push(); G.Render.preview(); };
