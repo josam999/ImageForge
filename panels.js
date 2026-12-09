@@ -18,6 +18,9 @@
     erase: false,
     fill: false,
     retouch: 'clone',
+    bgTol: 8,
+    curve: 0,
+    bgFeather: 2,
     selTool: 'rect',
     maskPaint: false,
     maskErase: false,
@@ -566,6 +569,7 @@
     const html = open('text', 'نص', `
       <div class="row"><input class="num" id="txtInput" placeholder="اكتب النص هنا" style="text-align:right"></div>
       <div class="row"><span class="lbl">حجم</span><input type="range" id="sl_fs" min="2" max="30" step="0.5" value="${UI.fontSize * 100}"><b id="sl_fs_v" style="font-size:12px">${Math.round(UI.fontSize * 100)}</b></div>
+      <div class="row"><span class="lbl">انحناء<b id="sl_cv_v">${Math.round(UI.curve || 0)}</b></span><input type="range" id="sl_cv" min="-100" max="100" step="1" value="${Math.round(UI.curve || 0)}"></div>
       <div class="seg" id="fontSeg">
         ${[['system-ui', 'عادي'], ['"Noto Kufi Arabic",system-ui', 'كوفي'], ['Georgia,serif', 'سيريف'], ['"Courier New",monospace', 'مونو']]
         .map(([v, n]) => `<button data-f="${v}" class="${UI.font === v ? 'on' : ''}">${n}</button>`).join('')}
@@ -581,13 +585,18 @@
         <button class="ctl ${UI.shadow ? 'on' : ''}" id="txtShadow">ظل</button>
         <button class="ctl" id="txtDel">امسح المحدد</button>
       </div>
-      <p class="hint">دوس على الصورة عشان تحط النص، واسحبه من مكانه.</p>`);
+      <p class="hint">دوس على الصورة عشان تحط النص، واسحبه من مكانه. «انحناء» بيلفّ النص على قوس، والحروف العربي بتفضل متصلة.</p>`);
     const inp = html.querySelector('#txtInput');
     inp.addEventListener('input', () => {
       const sel = G.Core.selected();
       if (sel && sel.type === 'text') { sel.text = inp.value; G.Render.preview(); }
     });
     inp.addEventListener('change', () => G.Core.push());
+    bindSlider('cv', v => {
+      UI.curve = Math.round(v);
+      const sel = G.Core.selected();
+      if (sel && sel.type === 'text') { sel.curve = UI.curve; G.Render.preview(); }
+    }, v => Math.round(v));
     bindSlider('fs', v => {
       UI.fontSize = v / 100;
       const sel = G.Core.selected();
@@ -929,6 +938,36 @@
     html.querySelector('#selCrop').onclick = () => G.Tools.cropToSelection();
   }
 
+  function cutoutPanel() {
+    const html = open('cutout', 'إزالة الخلفية', `
+      <p class="hint">بيبدأ من أطراف الصورة ويمشي لجوّه على اللون المتشابه، فبيمسك الخلفية اللي متصلة بالحواف ويسيب اللي في النص. مناسب لخلفية سادة أو هادية؛ الخلفية المليانة تفاصيل محتاجة تحدّد بنفسك.</p>
+      <div class="row"><label class="lbl" for="sl_bgt">حساسية الحافة<b id="sl_bgt_v">${UI.bgTol}</b></label>
+        <input type="range" id="sl_bgt" min="4" max="60" step="1" value="${UI.bgTol}"></div>
+      <div class="row"><label class="lbl" for="sl_bgf">نعومة الحافة<b id="sl_bgf_v">${UI.bgFeather}</b></label>
+        <input type="range" id="sl_bgf" min="0" max="8" step="0.5" value="${UI.bgFeather}"></div>
+      <div class="grid2" style="margin-top:6px">
+        <button class="btn ghost" id="bgShow">اعرض التحديد</button>
+        <button class="btn" id="bgGo">شيل الخلفية</button>
+      </div>
+      <p class="hint" id="bgInfo">جرّب الأول «اعرض التحديد» وتشوف الأجزاء اللي هتتشال قبل ما تتشال.</p>`);
+    bindSlider('bgt', v => { UI.bgTol = Math.round(v); }, v => Math.round(v));
+    bindSlider('bgf', v => { UI.bgFeather = v; }, v => (Math.round(v * 2) / 2));
+    const info = html.querySelector('#bgInfo');
+    html.querySelector('#bgShow').onclick = () => {
+      const r = G.Tools.removeBackground(false);
+      info.textContent = 'التحديد بيغطي ' + r.pct + '% من الصورة — اتعمل في ' + r.ms + ' مللي. لو زود أو قل، حرّك «حساسية الحافة».';
+    };
+    html.querySelector('#bgGo').onclick = () => {
+      G.Core.busy(true, 'بشيل الخلفية…');
+      setTimeout(() => {
+        const r = G.Tools.removeBackground(true);
+        G.Core.busy(false);
+        info.textContent = 'اتشال ' + r.pct + '% من الصورة في ' + r.ms + ' مللي. لو فيه حواف زيادة استخدم «ترميم» أو «تحديد» وامسحها.';
+        G.Core.toast('الخلفية اتشالت');
+      }, 40);
+    };
+  }
+
   function zoomPanel() {
     const z = Math.round((G.Core.S.view.zoom || 1) * 100);
     const html = open('zoom', 'تكبير وتحريك', `
@@ -982,5 +1021,5 @@
     });
   }
 
-  Object.assign(G.Panels, { cropPanel, straightenPanel, resizePanel, adjustPanel, detailPanel, filtersPanel, textPanel, drawPanel, shapesPanel, layersPanel, retouchPanel, zoomPanel, selectPanel, gradientPanel, refreshRetouch, close, syncFromState, fontSizePx, applyFilter, open });
+  Object.assign(G.Panels, { cropPanel, straightenPanel, resizePanel, adjustPanel, detailPanel, filtersPanel, textPanel, drawPanel, shapesPanel, layersPanel, retouchPanel, zoomPanel, selectPanel, gradientPanel, cutoutPanel, refreshRetouch, close, syncFromState, fontSizePx, applyFilter, open });
 })(window);
