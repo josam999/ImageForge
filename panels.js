@@ -1167,7 +1167,7 @@
         bodyEl.classList.toggle('rail-more-open', open);
         if (open) {
           const r = circ.getBoundingClientRect();
-          circ.style.top = Math.max(60, Math.min(r.top, window.innerHeight - 320)) + 'px';
+          fitPop(circ, r.top - 8);
         }
         return;
       }
@@ -1177,9 +1177,15 @@
       if (wasOpen) return;
       circ.classList.add('rail-open');
       const r = circ.getBoundingClientRect();
-      const h = Math.min(360, window.innerHeight - 140);
-      circ.style.top = Math.max(60, Math.min(r.top - 8, window.innerHeight - h - 80)) + 'px';
+      fitPop(circ, r.top - 8);
     }, true);
+    /* keep a popover fully on screen: its real height decides how far up it may start */
+    const fitPop = (circ, wantTop) => {
+      circ.style.maxHeight = Math.max(180, window.innerHeight - 24) + 'px';
+      const hh = circ.offsetHeight || 300;
+      const top = Math.min(wantTop, window.innerHeight - hh - 12);
+      circ.style.top = Math.max(8, Math.round(top)) + 'px';
+    };
     /* the popover can be dragged by its header strip so it never has to sit on what he is editing */
     let popDrag = null;
     bodyEl.addEventListener('pointerdown', (ev) => {
