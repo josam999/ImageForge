@@ -78,16 +78,26 @@ svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke
   position:fixed;left:0;right:0;bottom:0;z-index:40;background:var(--bg2);
   border-top:1px solid var(--line);border-radius:18px 18px 0 0;
   box-shadow:0 -10px 40px rgba(0,0,0,.5);
-  max-height:62vh;display:flex;flex-direction:column;
+  max-height:88vh;display:flex;flex-direction:column;
   padding-bottom:calc(6px + env(safe-area-inset-bottom));
   animation:up .16s ease-out;
 }
 @keyframes up{from{transform:translateY(24px);opacity:.6}to{transform:none;opacity:1}}
-.panel-grip{height:20px;display:grid;place-items:center;flex:0 0 auto;touch-action:none}
+.panel-grip{height:26px;display:grid;place-items:center;flex:0 0 auto;touch-action:none;cursor:grab}
+#panel.dragging{animation:none;box-shadow:0 -14px 50px rgba(0,0,0,.65)}
+#panel.dragging .panel-grip{cursor:grabbing}
 .panel-grip::after{content:"";width:38px;height:4px;border-radius:3px;background:#3a4356}
 #panelBody{overflow-y:auto;padding:0 14px 12px;-webkit-overflow-scrolling:touch}
 .panel-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:2px 0 10px}
 .panel-title{font-size:14px;font-weight:700}
+/* pick overlay */
+#pickOverlay{position:fixed;inset:0;z-index:60;background:rgba(8,10,15,.93);display:grid;place-items:center;padding:22px}
+#pickOverlay[hidden]{display:none}
+.pick-card{width:100%;max-width:340px;background:var(--bg2);border:1px solid var(--line);border-radius:20px;
+  padding:22px 18px;display:flex;flex-direction:column;gap:10px;text-align:center}
+.pick-title{font-size:17px;font-weight:700}
+.pick-sub{margin:0 0 6px;font-size:12.5px;line-height:1.5;color:var(--tx2)}
+.pick-card .btn{width:100%}
 .panel-x{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;color:var(--tx2);background:var(--bg3)}
 
 /* controls */
@@ -184,8 +194,10 @@ input[type=color]::-webkit-color-swatch{border:2px solid var(--line);border-radi
 }
 #textEditor button{width:34px;height:34px;border-radius:9px;display:grid;place-items:center;background:var(--bg3)}
 
+body.cam-open{overflow:hidden}
+
 /* camera */
-#camera{
+#camera{height:100dvh;
   position:fixed;inset:0;z-index:60;background:#000;display:flex;flex-direction:column;
   justify-content:space-between;
 }
@@ -241,7 +253,7 @@ input[type=color]::-webkit-color-swatch{border:2px solid var(--line);border-radi
   #toolbar{position:fixed;bottom:0;left:0;right:340px}
 }
 
-body.panel-open #stage{padding-bottom:var(--panelh,0px)}
+body.panel-open #stage{padding-bottom:min(var(--panelh,0px),56vh)}
 
 /* layers list */
 .ly-list{display:flex;flex-direction:column;gap:6px;max-height:34vh;overflow:auto;margin:2px 0 4px}
