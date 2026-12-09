@@ -1,7 +1,7 @@
 // ImageForge service worker: offline-first, but it never pins an old version.
 // Assets are served from the cache and refreshed in the background, so a new
 // deploy shows up on the next load without the user clearing anything.
-const CACHE = 'imageforge-v21';
+const CACHE = 'imageforge-v22';
 const FILES = ['./', './index.html', './style.css', './presets.js', './core.js',
   './render.js', './tools.js', './panels.js', './camera.js', './app.js',
   './lens.html', './lens.js',
@@ -19,20 +19,20 @@ self.addEventListener('activate', e => {
   );
 });
 
+// network-first: a new deploy shows up on the very next load, and the cache
+// only answers when the phone is offline (or the network fails mid-load).
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
   const url = new URL(e.request.url);
   if (url.origin !== location.origin) return;
   e.respondWith(
-    caches.match(e.request).then(hit => {
-      const net = fetch(e.request).then(res => {
-        if (res && res.status === 200 && res.type === 'basic') {
-          const copy = res.clone();
-          caches.open(CACHE).then(c => c.put(e.request, copy)).catch(() => {});
-        }
-        return res;
-      }).catch(() => hit || caches.match('./index.html'));
-      return hit || net;
-    })
+    fetch(e.request, { cache: 'no-store' }).then(res => {
+      if (res && res.status === 200 && res.type === 'basic') {
+        const copy = res.clone();
+        caches.open(CACHE).then(c => c.put(e.request, copy)).catch(() => {});
+      }
+      return res;
+    }).catch(() => caches.match(e.request).then(hit =>
+      hit || (e.request.mode === 'navigate' ? caches.match('./index.html') : undefined)))
   );
 });
