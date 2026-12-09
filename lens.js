@@ -25,27 +25,37 @@ let lastResult = null;
 let ready = false;
 
 /* ---------- camera ---------- */
+let detCanvas = null, detCtx = null;
+let view = { k: 1, s: 1, ox: 0, oy: 0, w: 720, h: 960 };
+
 async function startCam() {
   const stream = await navigator.mediaDevices.getUserMedia({
-    video: { facingMode: facing, width: { ideal: 960 }, height: { ideal: 1280 } },
+    video: { facingMode: facing, width: { ideal: 1280 }, height: { ideal: 960 } },
     audio: false
   });
   video.srcObject = stream;
   await video.play();
   const fit = () => {
-    over.width = video.videoWidth || 720;
-    over.height = video.videoHeight || 960;
-    const r = document.getElementById('stage').getBoundingClientRect();
-    const scale = Math.min(r.width / over.width, r.height / over.height);
-    const w = Math.round(over.width * scale), h = Math.round(over.height * scale);
-    for (const el of [video, over]) {
-      el.style.width = w + 'px';
-      el.style.height = h + 'px';
-      el.style.transform = mirrored ? 'scaleX(-1)' : 'none';
-    }
+    const vw = video.videoWidth || 720, vh = video.videoHeight || 960;
+    const stage = document.getElementById('stage').getBoundingClientRect();
+    const sw = stage.width || window.innerWidth, sh = stage.height || window.innerHeight;
+    const k = Math.min(window.devicePixelRatio || 1, 2);
+    const cw = Math.round(sw * k), ch = Math.round(sh * k);
+    if (over.width !== cw || over.height !== ch) { over.width = cw; over.height = ch; }
+    // the camera fills the screen (cover): remember the crop so the art lands on the face
+    const sc = Math.max(sw / vw, sh / vh);
+    view = { k, s: sc, ox: (sw - vw * sc) / 2, oy: (sh - vh * sc) / 2, w: vw * sc, h: vh * sc };
+    const flip = mirrored ? 'scaleX(-1)' : 'none';
+    video.style.transform = flip;
+    over.style.transform = flip;
+    // small input for the tracker: landmarks come back normalised, so size costs accuracy nothing
+    detCanvas = detCanvas || document.createElement('canvas');
+    const dw = 320, dh = Math.round(dw * (vh / vw));
+    if (detCanvas.width !== dw) { detCanvas.width = dw; detCanvas.height = dh; detCtx = detCanvas.getContext('2d', { willReadFrequently: true }); }
   };
   if (video.videoWidth) fit(); else video.addEventListener('loadedmetadata', fit, { once: true });
   window.addEventListener('resize', fit);
+  window.addEventListener('orientationchange', () => setTimeout(fit, 250));
 }
 
 /* ---------- tracking ---------- */
@@ -63,26 +73,50 @@ async function makeLandmarker(delegate) {
   });
 }
 
-async function initTracker() {
-  try {
-    landmarker = await makeLandmarker('GPU');
-    delegateUsed = 'GPU';
-  } catch (e) {
-    try {
-      landmarker = await makeLandmarker('CPU');
-      delegateUsed = 'CPU';
-    } catch (e2) {
-      statusEl.textContent = 'تتبّع الوش مش شغّال على المتصفح ده — العدسات محتاجة كروم حديث';
-      return;
-    }
+/* one detection timed on the real camera frame: the delegate that answers faster wins */
+async function bench(lm) {
+  if (!detCtx) { detCanvas = document.createElement('canvas'); detCanvas.width = 320; detCanvas.height = 240; detCtx = detCanvas.getContext('2d', { willReadFrequently: true }); }
+  const times = [];
+  for (let i = 0; i < 5; i++) {
+    if (video.videoWidth) detCtx.drawImage(video, 0, 0, detCanvas.width, detCanvas.height);
+    const t0 = performance.now();
+    try { lm.detectForVideo(detCanvas, performance.now()); } catch (e) { return Infinity; }
+    times.push(performance.now() - t0);
+    await new Promise(r => setTimeout(r, 20));
   }
+  const warm = times.slice(2);
+  return warm.reduce((a, b) => a + b, 0) / Math.max(1, warm.length);
+}
+
+async function initTracker() {
+  statusEl.textContent = 'بجهّز التتبّع…';
+  const tried = [];
+  for (const d of ['CPU', 'GPU']) {
+    try {
+      const lm = await makeLandmarker(d);
+      const ms = await bench(lm);
+      tried.push({ delegate: d, lm, ms });
+    } catch (e) { /* that delegate is not available on this browser */ }
+  }
+  if (!tried.length) {
+    statusEl.textContent = 'تتبّع الوش مش شغّال على المتصفح ده — العدسات محتاجة كروم حديث';
+    return;
+  }
+  // software WebGL (and some phone GPUs) are far slower than the CPU path; keep the winner
+  tried.sort((a, b) => a.ms - b.ms);
+  landmarker = tried[0].lm;
+  delegateUsed = tried[0].delegate;
+  benchMs = tried[0].ms;
+  for (const t of tried.slice(1)) { try { t.lm.close(); } catch (e) {} }
   ready = true;
+  detMs = benchMs;
   statusEl.innerHTML = 'التتبّع شغّال — <b>دوس مطوّل على العدسة ولا اختار من الشريط</b>';
 }
 
 /* Some GPUs (and software WebGL) create a GPU landmarker that then never finds a face.
    If nothing is found in the first few seconds of a running camera, rebuild on CPU. */
-let delegateUsed = 'GPU';
+let delegateUsed = 'CPU';
+let benchMs = 0;
 let everFound = false;
 let missSinceStart = 0;
 let switching = false;
@@ -472,28 +506,96 @@ function drawCrown(ctx, g, W, H) {
 const DRAW = { dog: drawDog, cat: drawCat, glasses: drawGlasses, mask: drawMask, crown: drawCrown };
 
 /* ---------- loop ---------- */
+let smoothLm = null, velLm = null, drawLm = null, lastFaceAt = 0, prevDetAt = 0, detMs = 0, detCount = 0, detStarted = 0;
+let fps = 0, frameCount = 0, fpsT0 = performance.now();
+
+/* one-pole smoothing: the lens follows the face without shaking on every detector wobble */
+function smoothInto(prev, lm) {
+  const a = 0.55;
+  if (!prev || prev.length !== lm.length) return lm.map(p => ({ x: p.x, y: p.y, z: p.z || 0 }));
+  for (let i = 0; i < lm.length; i++) {
+    prev[i].x += (lm[i].x - prev[i].x) * a;
+    prev[i].y += (lm[i].y - prev[i].y) * a;
+    prev[i].z += ((lm[i].z || 0) - prev[i].z) * a;
+  }
+  return prev;
+}
+
+/* detection runs on its own tick so a slow frame never holds up the preview */
+function detectTick() {
+  if (!ready || !landmarker || document.hidden || !video.videoWidth || !detCtx) {
+    setTimeout(detectTick, 120);
+    return;
+  }
+  const now = performance.now();
+  const gap = Math.max(33, detMs * 1.8);   // leave the main thread room to paint between detections
+  if (now - lastDetect < gap) { setTimeout(detectTick, Math.max(4, Math.round(gap - (now - lastDetect)))); return; }
+  lastDetect = now;
+  detStarted = now;
+  detCtx.drawImage(video, 0, 0, detCanvas.width, detCanvas.height);
+  const t0 = performance.now();
+  try {
+    const res = landmarker.detectForVideo(detCanvas, now);
+    const lm = res && res.faceLandmarks && res.faceLandmarks.length ? res.faceLandmarks[0] : null;
+    if (lm) {
+      const before = smoothLm;
+      smoothLm = smoothInto(smoothLm, lm);
+      // velocity between detections, so the lens keeps gliding while the next one is computed
+      if (before && prevDetAt) {
+        const dt = Math.max(8, now - prevDetAt);
+        if (!velLm) velLm = smoothLm.map(() => ({ x: 0, y: 0 }));
+        for (let i = 0; i < smoothLm.length; i++) {
+          const vx = (smoothLm[i].x - before[i].x) / dt, vy = (smoothLm[i].y - before[i].y) / dt;
+          velLm[i].x += (vx - velLm[i].x) * 0.5;
+          velLm[i].y += (vy - velLm[i].y) * 0.5;
+        }
+      }
+      prevDetAt = now;
+      lastResult = smoothLm;
+      lastFaceAt = now;
+      everFound = true;
+      missSinceStart = 0;
+    } else if (now - lastFaceAt > 400) {
+      lastResult = null;
+      if (!everFound && ++missSinceStart === 25) fallbackToCpu();
+    }
+  } catch (e) { /* a bad frame is not a reason to stop tracking */ }
+  detMs = detMs ? detMs * 0.7 + (performance.now() - t0) * 0.3 : (performance.now() - t0);
+  detCount++;
+  setTimeout(detectTick, 0);
+}
+
 function loop() {
   requestAnimationFrame(loop);
+  frameCount++;
+  const t = performance.now();
+  if (t - fpsT0 >= 1000) { fps = +(frameCount * 1000 / (t - fpsT0)).toFixed(1); frameCount = 0; fpsT0 = t; }
   if (!video.videoWidth || !over.width) return;
-  const W = over.width, H = over.height;
-  if (ready && landmarker) {
-    const now = performance.now();
-    if (now - lastDetect > 55) {
-      lastDetect = now;
-      try {
-        const res = landmarker.detectForVideo(video, now);
-        lastResult = res && res.faceLandmarks && res.faceLandmarks.length ? res.faceLandmarks[0] : null;
-      } catch (e) { lastResult = null; }
-      if (lastResult) { everFound = true; missSinceStart = 0; }
-      else if (!everFound && ++missSinceStart === 30) fallbackToCpu();
-    }
-  }
-  octx.clearRect(0, 0, W, H);
+  octx.setTransform(1, 0, 0, 1, 0, 0);
+  octx.clearRect(0, 0, over.width, over.height);
   if (!lastResult) return;
-  const g = geomOf(lastResult);
+  const W = view.w, H = view.h;
+  octx.setTransform(view.k, 0, 0, view.k, view.k * view.ox, view.k * view.oy);
+  // glide forward from the last detection instead of stepping: keeps the lens on the face
+  // while a slow phone is still computing the next frame (capped so it never runs away)
+  let src = lastResult;
+  if (velLm && smoothLm) {
+    const ahead = Math.min(220, t - lastFaceAt);
+    if (!drawLm) drawLm = smoothLm.map(p => ({ x: p.x, y: p.y, z: p.z || 0 }));
+    for (let i = 0; i < smoothLm.length; i++) {
+      drawLm[i].x = smoothLm[i].x + velLm[i].x * ahead;
+      drawLm[i].y = smoothLm[i].y + velLm[i].y * ahead;
+      drawLm[i].z = smoothLm[i].z;
+    }
+    src = drawLm;
+  }
+  const g = geomOf(src);
   const fn = DRAW[lensId];
   if (fn) fn(octx, g, W, H);
+  octx.setTransform(1, 0, 0, 1, 0, 0);
 }
+
+window.__perf = () => ({ fps, delegate: delegateUsed, benchMs: +benchMs.toFixed(1), detMs: +detMs.toFixed(1), detCount, interval: +Math.max(33, detMs * 1.8).toFixed(0), face: !!lastResult, over: [over.width, over.height] });
 
 /* ---------- UI ---------- */
 function buildLenses() {
@@ -506,14 +608,21 @@ function buildLenses() {
 }
 
 function bake() {
-  const W = over.width, H = over.height;
+  const stage = document.getElementById('stage').getBoundingClientRect();
+  const sw = stage.width || window.innerWidth, sh = stage.height || window.innerHeight;
+  const vw = video.videoWidth || 720, vh = video.videoHeight || 960;
+  const scale = Math.max(sw / vw, sh / vh);          // the same cover crop the eye sees
+  const srcW = sw / scale, srcH = sh / scale;
+  const sx = (vw - srcW) / 2, sy = (vh - srcH) / 2;
+  const outW = Math.min(1440, Math.round(sw * 2));
+  const outH = Math.round(outW * sh / sw);
   const cv = document.createElement('canvas');
-  cv.width = W; cv.height = H;
+  cv.width = outW; cv.height = outH;
   const ctx = cv.getContext('2d');
-  if (mirrored) { ctx.translate(W, 0); ctx.scale(-1, 1); }
-  ctx.drawImage(video, 0, 0, W, H);
+  if (mirrored) { ctx.translate(outW, 0); ctx.scale(-1, 1); }
+  ctx.drawImage(video, sx, sy, srcW, srcH, 0, 0, outW, outH);
+  ctx.drawImage(over, 0, 0, outW, outH);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.drawImage(over, 0, 0);
   return cv;
 }
 
@@ -568,11 +677,11 @@ document.getElementById('flip').onclick = async () => {
 
 window.__lensDbg = () => ({ missSinceStart, everFound, switching, delegateUsed, status: statusEl.textContent });
 window.__lens = () => {
-  const o = { ready, face: !!lastResult, lens: lensId, delegate: delegateUsed, w: over.width, h: over.height };
+  const o = { ready, face: !!lastResult, lens: lensId, delegate: delegateUsed, w: Math.round(view.w), h: Math.round(view.h) };
   if (lastResult) {
     const g = geomOf(lastResult);
-    const hb = headBox(g, over.width, over.height);
-    o.iod = +(g.iod * over.width).toFixed(1);
+    const hb = headBox(g, view.w, view.h);
+    o.iod = +(g.iod * view.w).toFixed(1);
     o.roll = +g.roll.toFixed(3);
     o.head = { cx: +hb.cx.toFixed(1), top: +hb.top.toFixed(1), w: +hb.w.toFixed(1), h: +hb.h.toFixed(1) };
   }
@@ -589,3 +698,4 @@ startCam().then(initTracker).catch(() => {
   statusEl.textContent = 'محتاج إذن الكاميرا — افتح الصفحة على HTTPS';
 });
 requestAnimationFrame(loop);
+setTimeout(detectTick, 400);
