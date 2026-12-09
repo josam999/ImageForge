@@ -9,6 +9,8 @@
   UI.onImageLoaded = function () {
     $('#empty').hidden = true;
     $('#toolbar').hidden = false;
+    const cmpBtn = $('#btnCompare');
+    if (cmpBtn) cmpBtn.hidden = false;
     $('#btnSave').disabled = false;
     G.Panels.close();
     G.Tools.stopCrop();
@@ -116,6 +118,17 @@
     $('#btnCamera2').onclick = () => G.Cam.open();
     $('#btnCamera').onclick = () => G.Cam.open();
     $('#fileInput').onchange = (e) => { handleFiles(e.target.files); e.target.value = ''; };
+    /* press and hold "قبل" to see the photo before any edit */
+    const cmp = $('#btnCompare');
+    if (cmp) {
+      const showOrig = (e) => { e.preventDefault(); G.UI.compare = true; G.Render.preview(); };
+      const showEdit = () => { if (G.UI.compare) { G.UI.compare = false; G.Render.preview(); } };
+      cmp.addEventListener('pointerdown', showOrig);
+      cmp.addEventListener('pointerup', showEdit);
+      cmp.addEventListener('pointercancel', showEdit);
+      cmp.addEventListener('pointerleave', showEdit);
+    }
+
     $('#btnUndo').onclick = () => G.Core.undo();
     $('#btnRedo').onclick = () => G.Core.redo();
     $('#btnSave').onclick = () => { if (S.img) savePanel(); };
