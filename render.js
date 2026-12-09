@@ -409,6 +409,7 @@
         const lines = String(a.text).split('\n');
         const lh = a.size * 1.25;
         lines.forEach((line, i) => {
+          if (a.curve) { drawCurvedLine(ctx, line, a, a.x, a.y + i * lh); return; }
           if (a.shadow) {
             ctx.save();
             ctx.fillStyle = 'rgba(0,0,0,.55)';
@@ -422,6 +423,58 @@
       ctx.restore();
     }
     ctx.restore();
+  }
+
+  /* ---------- curved text ----------------------------------------------
+     The browser shapes the line once (so Arabic keeps its joined letterforms),
+     then the finished pixels are bent column by column along an arc. Nothing
+     re-shapes per character, so nothing breaks into isolated forms. */
+  const curveCache = new Map();
+  function curvedLine(line, a) {
+    const key = [line, a.size, a.font, a.bold ? 1 : 0, a.color, a.shadow ? 1 : 0,
+      Math.round(a.curve)].join('|');
+    const hit = curveCache.get(key);
+    if (hit) return hit;
+    const fontStr = (a.bold ? '700 ' : '400 ') + a.size + 'px ' + a.font;
+    const meas = document.createElement('canvas').getContext('2d');
+    meas.font = fontStr;
+    const w = Math.max(2, Math.ceil(meas.measureText(line).width) + Math.ceil(a.size * 0.2));
+    const amp = a.curve / 100 * a.size * 1.15;
+    const pad = Math.ceil(Math.abs(amp)) + 2;
+    const srcH = Math.ceil(a.size * 1.6);
+    const src = document.createElement('canvas');
+    src.width = w; src.height = srcH;
+    const sc = src.getContext('2d');
+    sc.font = fontStr;
+    sc.textAlign = 'left';
+    sc.textBaseline = 'middle';
+    sc.direction = 'rtl';
+    if (a.shadow) {
+      sc.fillStyle = 'rgba(0,0,0,.55)';
+      sc.fillText(line, a.size * 0.04, srcH / 2 + a.size * 0.05);
+    }
+    sc.fillStyle = a.color;
+    sc.fillText(line, 0, srcH / 2);
+    const out = document.createElement('canvas');
+    out.width = w; out.height = srcH + pad * 2;
+    const oc = out.getContext('2d');
+    for (let x = 0; x < w; x++) {
+      const t = w > 1 ? x / (w - 1) : 0;
+      const dy = amp * (1 - Math.pow(2 * t - 1, 2));
+      oc.drawImage(src, x, 0, 1, srcH, x, pad + dy, 1, srcH);
+    }
+    const rec = { cv: out, w: w, h: out.height, pad: pad };
+    if (curveCache.size > 60) curveCache.clear();
+    curveCache.set(key, rec);
+    return rec;
+  }
+  function drawCurvedLine(ctx, line, a, x, yTop) {
+    const rec = curvedLine(line, a);
+    const align = a.align || 'right';
+    let dx = x;
+    if (align === 'right') dx = x - rec.w;
+    else if (align === 'center') dx = x - rec.w / 2;
+    ctx.drawImage(rec.cv, dx, yTop);
   }
 
   /* ---------- selection overlay for the preview ---------- */
