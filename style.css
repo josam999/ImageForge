@@ -333,7 +333,7 @@ body.draw-mode.panel-open #drawBar{display:none}
 #dbSizeRange{width:100%}
 
 /* ---- side rail mode: every panel's settings become circles on the screen edge ---- */
-body.rail-mode #panel{position:fixed;inset-inline-start:0;top:56px;bottom:64px;width:72px;height:auto!important;max-height:none;
+body.rail-mode #panel{position:fixed;left:0;right:auto;top:56px;bottom:64px;width:72px;height:auto!important;max-height:none;
   padding:6px;border-radius:0 18px 18px 0;border:1px solid rgba(255,255,255,.14);background:rgba(17,20,27,.55);
   overflow-y:auto;overflow-x:visible;box-shadow:0 10px 30px rgba(0,0,0,.45);z-index:60}
 body.rail-mode #panel::before{content:'';position:absolute;inset:0;border-radius:inherit;background:rgba(17,20,27,.35);
