@@ -131,53 +131,7 @@
       if (wantPick && !S.img) pickOverlay.hidden = false;
     }
 
-    /* ---- draggable bottom sheet: drag the grip, snap to half or full ---- */
-    (function initSheet() {
-      const panel = document.getElementById('panel');
-      const grip = document.getElementById('panelGrip');
-      if (!panel || !grip) return;
-      const vh = () => Math.round(window.visualViewport ? window.visualViewport.height : window.innerHeight);
-      let dragging = false, startY = 0, startH = 0, lastH = 0;
-      const apply = (h) => {
-        lastH = h;
-        panel.style.height = Math.round(h) + 'px';
-        document.documentElement.style.setProperty('--panelh', Math.round(h) + 'px');
-      };
-      grip.addEventListener('pointerdown', (e) => {
-        if (panel.hidden) return;
-        if (window.matchMedia('(min-width:900px)').matches) return;
-        dragging = true;
-        startY = e.clientY;
-        startH = panel.getBoundingClientRect().height;
-        lastH = startH;
-        panel.classList.add('dragging');
-        try { grip.setPointerCapture(e.pointerId); } catch (err) {}
-        e.preventDefault();
-      });
-      grip.addEventListener('pointermove', (e) => {
-        if (!dragging) return;
-        const h = Math.min(vh() * 0.9, Math.max(120, startH + (startY - e.clientY)));
-        apply(h);
-        e.preventDefault();
-      });
-      const finish = () => {
-        if (!dragging) return;
-        dragging = false;
-        panel.classList.remove('dragging');
-        const half = vh() * 0.5, full = vh() * 0.88;
-        if (lastH < vh() * 0.28) { G.Panels.close(); return; }
-        apply(Math.abs(lastH - half) <= Math.abs(lastH - full) ? half : full);
-        G.Render.preview();
-      };
-      grip.addEventListener('pointerup', finish);
-      grip.addEventListener('pointercancel', finish);
-      grip.addEventListener('dblclick', () => {
-        panel.style.height = '';
-        document.documentElement.style.setProperty('--panelh',
-          Math.round(panel.getBoundingClientRect().height) + 'px');
-        G.Render.preview();
-      });
-    })();
+    /* sheet dragging lives in panels.js (wireSheetDrag) */
     $('#panel').addEventListener('click', (e) => {
       if (e.target.id === 'panel' ) G.Panels.close();
     });
