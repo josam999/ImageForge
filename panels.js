@@ -588,7 +588,18 @@
       <p class="hint">دوس على الصورة عشان تحط النص، واسحبه من مكانه. «انحناء» بيلفّ النص على قوس، والحروف العربي بتفضل متصلة.</p>`);
     const inp = html.querySelector('#txtInput');
     inp.addEventListener('input', () => {
-      const sel = G.Core.selected();
+      let sel = G.Core.selected();
+      // typing with nothing selected puts the text in the middle of the photo,
+      // so writing something always shows up instead of going nowhere
+      if (!(sel && sel.type === 'text') && inp.value.trim()) {
+        const c = S.crop;
+        sel = G.Core.addAnn({
+          type: 'text', x: c.x + c.w / 2, y: c.y + c.h / 2, text: inp.value,
+          size: fontSizePx(), color: UI.color, font: UI.font,
+          bold: UI.bold, align: UI.align, shadow: UI.shadow, curve: UI.curve || 0
+        });
+        G.Core.push();
+      }
       if (sel && sel.type === 'text') { sel.text = inp.value; G.Render.preview(); }
     });
     inp.addEventListener('change', () => G.Core.push());
