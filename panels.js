@@ -1210,7 +1210,9 @@
       const w = popDrag.node.offsetWidth || 206;
       const hh = popDrag.node.offsetHeight || 320;
       popDrag.node.style.left = Math.max(2, Math.min(window.innerWidth - w - 2, ev.clientX - popDrag.dx)) + 'px';
-      popDrag.node.style.top = Math.max(2, Math.min(window.innerHeight - hh - 2, ev.clientY - popDrag.dy)) + 'px';
+      const tb = document.getElementById('toolbar');
+      const floor = (tb ? tb.getBoundingClientRect().top : window.innerHeight) - 6;
+      popDrag.node.style.top = Math.max(2, Math.min(Math.min(window.innerHeight - hh - 2, floor - hh), ev.clientY - popDrag.dy)) + 'px';
     });
     window.addEventListener('pointerup', () => { popDrag = null; });
     window.addEventListener('pointercancel', () => { popDrag = null; });
