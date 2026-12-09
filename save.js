@@ -222,11 +222,12 @@
 
   /* a quiet badge so he can see that the work is on the device */
   function badge(text, tone) {
+    if (document.getElementById('restoreBar')) return;   /* the restore bar owns that strip */
     let el = document.getElementById('saveBadge');
     if (!el) {
       el = document.createElement('div');
       el.id = 'saveBadge';
-      el.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);top:18px;z-index:80;pointer-events:none;' +
+      el.style.cssText = 'position:fixed;left:8px;top:62px;z-index:80;pointer-events:none;' +
         'font-size:11px;letter-spacing:.2px;padding:3px 9px;border-radius:9px;background:rgba(16,19,26,.9);' +
         'border:1px solid rgba(255,255,255,.12);transition:opacity .35s;opacity:0';
       document.body.appendChild(el);
