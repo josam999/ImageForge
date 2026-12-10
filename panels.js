@@ -1338,7 +1338,7 @@
     bodyEl.addEventListener('pointerdown', (ev) => {
       const circ = ev.target.closest('.rail-circ.rail-open');
       if (!circ) return;
-      if (ev.target.closest('input,button,select,textarea,.seg,.chips,.row')) return;
+      if (ev.target.closest('input,button,select,textarea,.seg,.chips,.row,canvas')) return;
       const r = circ.getBoundingClientRect();
       circ.style.left = r.left + 'px';
       circ.style.top = r.top + 'px';
