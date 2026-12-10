@@ -463,6 +463,8 @@
     const up = () => { if (act >= 0) { act = -1; G.Core.push(); } };
     cv.addEventListener('pointerup', up);
     cv.addEventListener('pointercancel', up);
+    /* the state sync after undo/redo repaints this canvas instead of rebuilding the panel */
+    G.Panels.redrawCurve = () => { act = -1; draw(); };
     draw();
   }
 
@@ -1066,8 +1068,9 @@
 
   function syncFromState() {
     if (!UI.panel) return;
-    const map = { adjust: adjustPanel, filters: filtersPanel, detail: detailPanel, resize: resizePanel, straighten: straightenPanel, shapes: shapesPanel, draw: drawPanel, text: textPanel };
-    // panels rebuild only on demand; sliders already reflect their own value
+    /* undo and redo put a different curve in the state, and the curve canvas is
+       painted once when the panel opens, so it has to be repainted here */
+    if (UI.panel === 'adjust' && G.Panels.redrawCurve) G.Panels.redrawCurve();
   }
 
   function selectPanel() {
@@ -1192,6 +1195,8 @@
   }
 
   Object.assign(G.Panels, { cropPanel, straightenPanel, resizePanel, adjustPanel, detailPanel, filtersPanel, textPanel, drawPanel, shapesPanel, layersPanel, retouchPanel, zoomPanel, selectPanel, gradientPanel, cutoutPanel, autoEnhance, refreshRetouch, close, syncFromState, fontSizePx, applyFilter, open });
+  /* core calls G.UI.syncFromState after an undo or a redo; the panels side owns it */
+  G.UI.syncFromState = syncFromState;
 
   /* ---------------- side rail: each panel setting becomes a circle on the edge ---------------- */
   const RAIL_SKIP = { layers: 1, draw: 1, save: 1 };  /* a list of layers needs names and thumbnails, not circles; the save sheet is a form, not a dial */

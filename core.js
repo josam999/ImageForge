@@ -366,6 +366,10 @@
   function apply(s) {
     const d = JSON.parse(s);
     Object.assign(S, d);
+    /* the tone curve is created the first time the adjust panel opens, so a
+       snapshot taken before that has no curve key; restoring it must not leave
+       the curve editor holding nothing */
+    if (S.adj && !Array.isArray(S.adj.curve)) S.adj.curve = [[0, 0], [255, 255]];
     if (!S.layers || !S.layers.length) S.layers = [baseLayer()];
     if (!S.layers.find(l => l.id === S.activeId)) S.activeId = S.layers[S.layers.length - 1].id;
   }
