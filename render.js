@@ -342,11 +342,20 @@
     ctx.putImageData(img, 0, 0);
   }
 
+  /* the two endpoints of the tone curve can be dragged up and down on their own,
+     which bends the whole tonal range without adding a point, so a two-point
+     curve is only the default when both ends are still where they started */
+  function curveIsDefault(c) {
+    if (!c || c.length < 2) return true;
+    if (c.length !== 2) return false;
+    return c[0][0] === 0 && c[0][1] === 0 && c[1][0] === 255 && c[1][1] === 255;
+  }
+
   function adjustmentsAreIdentity() {
     const a = S.adj;
     const rec = G.Presets.get(S.filterId);
     const lv = a.levels || { black: 0, white: 255, gamma: 1 };
-    const curveCustom = a.curve && a.curve.length > 2;
+    const curveCustom = a.curve && !curveIsDefault(a.curve);
     const lvDirty = lv.black !== 0 || lv.white !== 255 || lv.gamma !== 1;
     return !lvDirty && !curveCustom && a.brightness === 100 && a.contrast === 100 && a.exposure === 0 && a.saturation === 100 &&
       a.temperature === 0 && a.hue === 0 && a.blur === 0 && a.sharpen === 0 && a.vignette === 0 &&
