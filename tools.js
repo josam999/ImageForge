@@ -418,6 +418,22 @@
       const fx = fcv.getContext('2d');
       if ('filter' in fx) { fx.filter = 'blur(' + feather + 'px)'; }
       fx.drawImage(m, 0, 0);
+      /* the blur has nothing to read outside the canvas, so it fades the mask
+         along the photo's own border too and leaves a pale ring of the old
+         background there; the hard mask owns that outer ring */
+      if ('filter' in fx) {
+        const ring = Math.ceil(feather) + 1;
+        if (W > ring * 2 && H > ring * 2) {
+          fx.save();
+          fx.filter = 'none';
+          fx.beginPath();
+          fx.rect(0, 0, W, H);
+          fx.rect(ring, ring, W - ring * 2, H - ring * 2);
+          fx.clip('evenodd');
+          fx.drawImage(m, 0, 0);
+          fx.restore();
+        }
+      }
       maskUsed = fcv;
     }
 
