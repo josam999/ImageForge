@@ -2,7 +2,7 @@
 // Assets are served from the cache and refreshed in the background, so a new
 // deploy shows up on the next load without the user clearing anything.
 const CACHE = 'imageforge-v50';
-const FILES = ['./', './index.html', './style.css', './presets.js', './core.js',
+const FILES = ['./', './index.html', './about.html', './style.css', './presets.js', './core.js',
   './render.js', './tools.js', './frame.js', './panels.js', './camera.js', './app.js', './save.js',
   './lens.html', './lens.js',
   './fonts/noto-kufi-arabic.woff2', './fonts/forge-mono.woff2',
