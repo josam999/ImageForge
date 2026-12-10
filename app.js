@@ -255,6 +255,16 @@
       else if (e.key === 'Escape') { if (G.UI.panel) G.Panels.close(); }
     });
 
+    /* the text tool paints on a canvas, which falls back silently while a web font
+       is still loading: warm both faces now, then re-fit the lines already placed */
+    if (document.fonts && document.fonts.load) {
+      Promise.all([
+        document.fonts.load('400 40px "IF Kufi"', 'ابجد'),
+        document.fonts.load('400 40px "IF Mono"', 'abc123')
+      ]).then(() => { if (G.Panels && G.Panels.refitText) G.Panels.refitText(); })
+        .catch(() => {});
+    }
+
     G.Tools.bindAll ? G.Tools.bindAll() : G.Tools.bindCanvas();
     G.Core.updateHistBtns();
     takeLensHandoff();

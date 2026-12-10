@@ -479,6 +479,16 @@
   }
 
   /* ---------- annotations (text / shapes above all layers) ---------- */
+  /* Text tool font stacks. The Kufi and Mono faces are self-hosted (see fonts/),
+     so an old project that stored the system names still has to resolve to them. */
+  const FONT_ALIAS = {
+    '"Noto Kufi Arabic",system-ui': '"IF Kufi",system-ui',
+    'Noto Kufi Arabic': '"IF Kufi",system-ui',
+    '"Courier New",monospace': '"IF Mono",ui-monospace,"Courier New",monospace',
+    'monospace': '"IF Mono",ui-monospace,"Courier New",monospace'
+  };
+  function normFont(f) { return FONT_ALIAS[f] || f || 'system-ui'; }
+
   function selected() { return S.ann.find(a => a.id === S.selId) || null; }
   function addAnn(a) { a.id = a.id || uid('a'); if (a.rot == null) a.rot = 0; S.ann.push(a); S.selId = a.id; return a; }
 
@@ -525,7 +535,7 @@
   G.Core = {
     S, oriented, outSize, resetCrop, rotateCrop, flipCrop,
     push, undo, redo, resetHistory, updateHistBtns, snap,
-    loadFile, setImage, uid, selected, addAnn, removeAnn,
+    loadFile, setImage, uid, selected, addAnn, removeAnn, normFont,
     baseLayer, addLayer, duplicateLayer, activeLayer, rasterizeBase, annBBox, layerCanvas, layerCtx, deleteLayer, moveLayer, setLayer, rotateCanvases, addMask, removeMask, maskFor,
     mergeDown, canMergeDown,
     selCanvas, clearSelection, hasSelection, maskBBox, selectAll, invertSelection, selectionActive,

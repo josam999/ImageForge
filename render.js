@@ -402,7 +402,7 @@
           ctx.stroke();
         }
       } else if (a.type === 'text') {
-        ctx.font = (a.bold ? '700 ' : '400 ') + a.size + 'px ' + a.font;
+        ctx.font = (a.bold ? '700 ' : '400 ') + a.size + 'px ' + G.Core.normFont(a.font);
         ctx.textAlign = a.align || 'right';
         ctx.textBaseline = 'top';
         ctx.direction = 'rtl';
@@ -431,11 +431,11 @@
      re-shapes per character, so nothing breaks into isolated forms. */
   const curveCache = new Map();
   function curvedLine(line, a) {
-    const key = [line, a.size, a.font, a.bold ? 1 : 0, a.color, a.shadow ? 1 : 0,
+    const key = [line, a.size, G.Core.normFont(a.font), a.bold ? 1 : 0, a.color, a.shadow ? 1 : 0,
       Math.round(a.curve)].join('|');
     const hit = curveCache.get(key);
     if (hit) return hit;
-    const fontStr = (a.bold ? '700 ' : '400 ') + a.size + 'px ' + a.font;
+    const fontStr = (a.bold ? '700 ' : '400 ') + a.size + 'px ' + G.Core.normFont(a.font);
     const meas = document.createElement('canvas').getContext('2d');
     meas.font = fontStr;
     const w = Math.max(2, Math.ceil(meas.measureText(line).width) + Math.ceil(a.size * 0.2));

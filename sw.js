@@ -1,10 +1,11 @@
 // ImageForge service worker: offline-first, but it never pins an old version.
 // Assets are served from the cache and refreshed in the background, so a new
 // deploy shows up on the next load without the user clearing anything.
-const CACHE = 'imageforge-v47';
+const CACHE = 'imageforge-v48';
 const FILES = ['./', './index.html', './style.css', './presets.js', './core.js',
   './render.js', './tools.js', './panels.js', './camera.js', './app.js',
   './lens.html', './lens.js',
+  './fonts/noto-kufi-arabic.woff2', './fonts/forge-mono.woff2',
   './manifest.webmanifest', './icon.svg'];
 
 self.addEventListener('install', e => {

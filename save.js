@@ -148,6 +148,7 @@
     s.adj = Object.assign({}, G.Presets.ZERO, d.adj || {});
     s.filterId = d.filterId || 'none';
     s.ann = Array.isArray(d.ann) ? d.ann : []; s.selId = null;
+    for (const a of s.ann) { if (a && a.type === 'text') a.font = C.normFont(a.font); }
     s.layers = []; s.canvases = {}; s.masks = {};
     for (const m of rec.layers || []) {
       s.layers.push({

@@ -677,7 +677,7 @@
     const box = S.crop || outSize();
     const base = a.baseSize || a.size;
     a.baseSize = base;
-    const font = (a.bold ? '700 ' : '400 ') + Math.round(base) + 'px ' + (a.font || 'system-ui');
+    const font = (a.bold ? '700 ' : '400 ') + Math.round(base) + 'px ' + G.Core.normFont(a.font);
     const probe = document.createElement('canvas').getContext('2d');
     probe.font = font;
     probe.direction = 'rtl';
@@ -685,7 +685,7 @@
     const tw = probe.measureText(text).width;
     const max = box.w * 0.86;
     a.size = (tw > max && tw > 0) ? Math.max(8, base * max / tw) : base;
-    probe.font = (a.bold ? '700 ' : '400 ') + Math.round(a.size) + 'px ' + (a.font || 'system-ui');
+    probe.font = (a.bold ? '700 ' : '400 ') + Math.round(a.size) + 'px ' + G.Core.normFont(a.font);
     const w = probe.measureText(text).width;
     if (!(w > 0) || w >= box.w) return;
     if (a.align === 'center') a.x = Math.min(Math.max(a.x, w / 2), box.w - w / 2);
@@ -695,13 +695,26 @@
   G.Panels = G.Panels || {};
   G.Panels.fitAnnText = fitAnnText;
 
+  /* A canvas that draws before a web font has arrived silently uses the fallback,
+     and the size fitted at that moment stays wrong. After the fonts load, re-fit
+     every line so nothing sits in the wrong width. */
+  G.Panels.refitText = function () {
+    const S2 = G.Core.S;
+    if (!S2 || !Array.isArray(S2.ann)) return;
+    let touched = false;
+    for (const a of S2.ann) {
+      if (a && a.type === 'text') { a.font = G.Core.normFont(a.font); fitAnnText(a); touched = true; }
+    }
+    if (touched && G.Render && G.Render.preview) G.Render.preview();
+  };
+
   function textPanel() {
     const html = open('text', 'نص', `
       <div class="row"><input class="num" id="txtInput" placeholder="اكتب النص هنا" style="text-align:right"></div>
       <div class="row"><span class="lbl">حجم</span><input type="range" id="sl_fs" min="2" max="30" step="0.5" value="${UI.fontSize * 100}"><b id="sl_fs_v" style="font-size:12px">${Math.round(UI.fontSize * 100)}</b></div>
       <div class="row"><span class="lbl">انحناء<b id="sl_cv_v">${Math.round(UI.curve || 0)}</b></span><input type="range" id="sl_cv" min="-100" max="100" step="1" value="${Math.round(UI.curve || 0)}"></div>
       <div class="seg" id="fontSeg">
-        ${[['system-ui', 'عادي'], ['"Noto Kufi Arabic",system-ui', 'كوفي'], ['Georgia,serif', 'سيريف'], ['"Courier New",monospace', 'مونو']]
+        ${[['system-ui', 'عادي'], ['"IF Kufi",system-ui', 'كوفي'], ['Georgia,serif', 'سيريف'], ['"IF Mono",ui-monospace,"Courier New",monospace', 'مونو']]
         .map(([v, n]) => `<button data-f="${v.replace(/"/g, '&quot;')}" class="${UI.font === v ? 'on' : ''}">${n}</button>`).join('')}
       </div>
       <div class="row" style="margin-top:8px">
