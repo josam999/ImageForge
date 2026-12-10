@@ -366,3 +366,15 @@ body.rail-mode .rail-circ.rail-open > .rail-x{display:block!important;position:a
   border-radius:50%;background:rgba(255,255,255,.14);color:var(--tx);font-size:13px;line-height:1;z-index:3;cursor:pointer}
 body.rail-mode .rail-circ.rail-open::before{content:'';position:absolute;top:0;left:0;right:0;height:40px;
   background:rgba(255,255,255,.05);border-radius:16px 16px 0 0;pointer-events:none}
+/* small phones: six top-bar buttons plus the wordmark overflowed the row, which pushed
+   the About link off the left edge where it could not be tapped */
+@media(max-width:430px){
+  .topbar{padding:0 6px}
+  .topbar-actions{gap:2px}
+  .icon-btn{width:34px;height:34px;border-radius:9px}
+  .icon-btn svg{width:20px;height:20px}
+}
+@media(max-width:380px){
+  .brand{gap:6px}
+  .brand span{font-size:13px;letter-spacing:0}
+}
