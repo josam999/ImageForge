@@ -702,7 +702,7 @@
       <div class="row"><span class="lbl">انحناء<b id="sl_cv_v">${Math.round(UI.curve || 0)}</b></span><input type="range" id="sl_cv" min="-100" max="100" step="1" value="${Math.round(UI.curve || 0)}"></div>
       <div class="seg" id="fontSeg">
         ${[['system-ui', 'عادي'], ['"Noto Kufi Arabic",system-ui', 'كوفي'], ['Georgia,serif', 'سيريف'], ['"Courier New",monospace', 'مونو']]
-        .map(([v, n]) => `<button data-f="${v}" class="${UI.font === v ? 'on' : ''}">${n}</button>`).join('')}
+        .map(([v, n]) => `<button data-f="${v.replace(/"/g, '&quot;')}" class="${UI.font === v ? 'on' : ''}">${n}</button>`).join('')}
       </div>
       <div class="row" style="margin-top:8px">
         <input type="color" id="txtColor" value="${UI.color}">
