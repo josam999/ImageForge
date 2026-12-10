@@ -785,7 +785,7 @@
         } else {
           const a = G.Core.addAnn({
             type: 'text', x: p.x, y: p.y, text: 'نص جديد',
-            size: G.Panels.fontSizePx(), color: G.UI.color, font: G.UI.font,
+            size: G.Panels.fontSizePx(), baseSize: G.Panels.fontSizePx(), color: G.UI.color, font: G.UI.font,
             bold: G.UI.bold, align: G.UI.align, shadow: G.UI.shadow, curve: G.UI.curve || 0
           });
           drag = { mode: 'moveAnn', id: a.id, start: p, orig: { x: a.x, y: a.y } };

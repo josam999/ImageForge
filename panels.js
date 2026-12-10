@@ -668,6 +668,33 @@
     return Math.round(size);
   }
 
+  /* A line that grows as it is typed has to keep fitting the photo. The size was
+     fitted once, on the first letter, so a sentence typed afterwards ran off the
+     edge of the picture and was cut there, in the preview and in the saved file.
+     Fit the size to the width again, then keep the line inside the frame. */
+  function fitAnnText(a) {
+    if (!a || a.type !== 'text') return;
+    const box = S.crop || outSize();
+    const base = a.baseSize || a.size;
+    a.baseSize = base;
+    const font = (a.bold ? '700 ' : '400 ') + Math.round(base) + 'px ' + (a.font || 'system-ui');
+    const probe = document.createElement('canvas').getContext('2d');
+    probe.font = font;
+    probe.direction = 'rtl';
+    const text = String(a.text == null ? '' : a.text);
+    const tw = probe.measureText(text).width;
+    const max = box.w * 0.86;
+    a.size = (tw > max && tw > 0) ? Math.max(8, base * max / tw) : base;
+    probe.font = (a.bold ? '700 ' : '400 ') + Math.round(a.size) + 'px ' + (a.font || 'system-ui');
+    const w = probe.measureText(text).width;
+    if (!(w > 0) || w >= box.w) return;
+    if (a.align === 'center') a.x = Math.min(Math.max(a.x, w / 2), box.w - w / 2);
+    else if (a.align === 'left') a.x = Math.min(Math.max(a.x, 0), box.w - w);
+    else a.x = Math.min(Math.max(a.x, w), box.w);
+  }
+  G.Panels = G.Panels || {};
+  G.Panels.fitAnnText = fitAnnText;
+
   function textPanel() {
     const html = open('text', 'نص', `
       <div class="row"><input class="num" id="txtInput" placeholder="اكتب النص هنا" style="text-align:right"></div>
@@ -698,12 +725,13 @@
         const c = S.crop;
         sel = G.Core.addAnn({
           type: 'text', x: c.x + c.w / 2, y: c.y + c.h / 2, text: inp.value,
-          size: fitTextSize(inp.value, fontSizePx()), color: UI.color, font: UI.font,
+          size: fitTextSize(inp.value, fontSizePx()), baseSize: fontSizePx(),
+          color: UI.color, font: UI.font,
           bold: UI.bold, align: UI.align, shadow: UI.shadow, curve: UI.curve || 0
         });
         G.Core.push();
       }
-      if (sel && sel.type === 'text') { sel.text = inp.value; G.Render.preview(); }
+      if (sel && sel.type === 'text') { sel.text = inp.value; fitAnnText(sel); G.Render.preview(); }
     });
     inp.addEventListener('change', () => G.Core.push());
     bindSlider('cv', v => {
@@ -714,13 +742,13 @@
     bindSlider('fs', v => {
       UI.fontSize = v / 100;
       const sel = G.Core.selected();
-      if (sel && sel.type === 'text') { sel.size = fontSizePx(); G.Render.preview(); }
+      if (sel && sel.type === 'text') { sel.baseSize = fontSizePx(); fitAnnText(sel); G.Render.preview(); }
     }, v => Math.round(v));
     html.querySelectorAll('#fontSeg button').forEach(b => b.onclick = () => {
       UI.font = b.dataset.f;
       html.querySelectorAll('#fontSeg button').forEach(x => x.classList.toggle('on', x === b));
       const sel = G.Core.selected();
-      if (sel && sel.type === 'text') { sel.font = UI.font; G.Render.preview(); }
+      if (sel && sel.type === 'text') { sel.font = UI.font; fitAnnText(sel); G.Render.preview(); }
     });
     html.querySelector('#txtColor').oninput = (e) => {
       UI.color = e.target.value;
@@ -731,12 +759,12 @@
       UI.align = b.dataset.a;
       html.querySelectorAll('#alignSeg button').forEach(x => x.classList.toggle('on', x === b));
       const sel = G.Core.selected();
-      if (sel && sel.type === 'text') { sel.align = UI.align; G.Render.preview(); }
+      if (sel && sel.type === 'text') { sel.align = UI.align; fitAnnText(sel); G.Render.preview(); }
     });
     html.querySelector('#txtBold').onclick = (e) => {
       UI.bold = !UI.bold; e.currentTarget.classList.toggle('on', UI.bold);
       const sel = G.Core.selected();
-      if (sel && sel.type === 'text') { sel.bold = UI.bold; G.Render.preview(); }
+      if (sel && sel.type === 'text') { sel.bold = UI.bold; fitAnnText(sel); G.Render.preview(); }
     };
     html.querySelector('#txtShadow').onclick = (e) => {
       UI.shadow = !UI.shadow; e.currentTarget.classList.toggle('on', UI.shadow);
