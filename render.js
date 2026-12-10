@@ -570,9 +570,14 @@
     if (!S.img) { cv.classList.add('hidden'); return; }
     cv.classList.remove('hidden');
     const { w: ow, h: oh } = outSize();
+    /* On a desktop the stage keeps 340px of right padding for the side panel,
+       and clientWidth counts padding, so fitting the photo to the stage made
+       the canvas wider than the room it had; max-width then squeezed it
+       sideways and the photo looked squashed. Measure the box it sits in. */
     const stage = document.getElementById('stage');
-    const availW = Math.max(80, stage.clientWidth - 16);
-    const availH = Math.max(80, stage.clientHeight - 16);
+    const wrapBox = document.getElementById('canvasWrap');
+    const availW = Math.max(80, (wrapBox ? wrapBox.clientWidth : stage.clientWidth) - 16);
+    const availH = Math.max(80, (wrapBox ? wrapBox.clientHeight : stage.clientHeight) - 16);
     const fit = Math.min(availW / ow, availH / oh);
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const zoom = S.view.zoom || 1;

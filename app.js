@@ -17,6 +17,8 @@
     document.documentElement.style.setProperty('--toolbarh', h + 'px');
   }
   window.addEventListener('resize', setToolbarVar);
+  /* a resize or a phone rotation changes the room the photo has, so refit it */
+  window.addEventListener('resize', () => { if (G.Render && G.Render.preview) G.Render.preview(); });
   (function toolbarSwipeGuard() {
     const bar = $('#toolbar');
     if (!bar) return;
