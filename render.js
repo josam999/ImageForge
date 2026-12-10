@@ -512,6 +512,9 @@
   function drawAll(ctx, W, H, opts) {
     opts = opts || {};
     ctx.clearRect(0, 0, W, H);
+    /* JPEG has no alpha: a cut-out photo would come out on a black square, so
+       the export paints the paper white first (the preview stays see-through) */
+    if (opts.bg) { ctx.fillStyle = opts.bg; ctx.fillRect(0, 0, W, H); }
     if (!S.img || !S.crop) return;
     if (opts.original) {          // before/after: the photo exactly as it came in
       ctx.save();
@@ -609,7 +612,7 @@
     const cv = document.createElement('canvas');
     cv.width = w; cv.height = h;
     const ctx = cv.getContext('2d');
-    drawAll(ctx, w, h);
+    drawAll(ctx, w, h, { bg: type === 'image/jpeg' ? '#ffffff' : null });
     const res = await new Promise((resolve, reject) => {
       try {
         cv.toBlob(b => b ? resolve({ blob: b, w, h }) : reject(new Error('toBlob failed')), type, quality);
