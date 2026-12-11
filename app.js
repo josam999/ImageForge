@@ -141,7 +141,14 @@
       const name = (S.name || 'imageforge') + '-forge.' + ext;
       const file = new File([blob], name, { type });
       if (share && navigator.canShare && navigator.canShare({ files: [file] })) {
-        await navigator.share({ files: [file], title: name });
+        try {
+          await navigator.share({ files: [file], title: name });
+        } catch (e) {
+          /* closing the share sheet without sending is not a failed save: say nothing
+             instead of telling the reader to try a smaller picture */
+          if (e && e.name === 'AbortError') { G.Core.busy(false); return; }
+          throw e;
+        }
         G.Core.busy(false);
         return;
       }
