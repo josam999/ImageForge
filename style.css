@@ -395,38 +395,38 @@ body.draw-mode.panel-open #drawBar{display:none}
 #dbSizeRange{width:100%}
 
 /* ---- side rail mode: every panel's settings become circles on the screen edge ---- */
-body.rail-mode #panel{position:fixed;left:0;right:auto;top:auto;bottom:64px;width:72px;height:auto!important;
+body[data-rail="1"] #panel{position:fixed;left:0;right:auto;top:auto;bottom:64px;width:72px;height:auto!important;
   max-height:calc(100vh - 150px);padding:6px;border-radius:0 18px 18px 0;border:1px solid rgba(255,255,255,.14);
   background:rgba(14,17,23,.80);overflow-y:auto;overflow-x:visible;box-shadow:0 10px 30px rgba(0,0,0,.45);z-index:60}
-body.rail-mode #panelHead{padding:0 0 4px}
-body.rail-mode #panelGrip{display:none}
-body.rail-mode #panelHead .panel-title{display:none}
-body.rail-mode #panelHead .panel-acts{justify-content:center}
-body.rail-mode #panelHead .panel-toggle{display:none}
-body.rail-mode #panelBody{display:flex;flex-direction:column;gap:6px;overflow:visible;padding:0}
-body.rail-mode #stage{padding-bottom:0!important}
-body.rail-mode .rail-circ{position:relative;width:56px;height:56px;min-height:56px;flex:0 0 auto;border-radius:16px;
+body[data-rail="1"] #panelHead{padding:0 0 4px}
+body[data-rail="1"] #panelGrip{display:none}
+body[data-rail="1"] #panelHead .panel-title{display:none}
+body[data-rail="1"] #panelHead .panel-acts{justify-content:center}
+body[data-rail="1"] #panelHead .panel-toggle{display:none}
+body[data-rail="1"] #panelBody{display:flex;flex-direction:column;gap:6px;overflow:visible;padding:0}
+body[data-rail="1"] #stage{padding-bottom:0!important}
+body[data-rail="1"] .rail-circ{position:relative;width:56px;height:56px;min-height:56px;flex:0 0 auto;border-radius:16px;
   border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.10);padding:0;margin:0;
   display:flex;align-items:center;justify-content:center;cursor:pointer;overflow:hidden}
-body.rail-mode .rail-circ:not(.rail-open) > *{display:none!important}
-body.rail-mode .rail-circ > .rail-cap{display:flex!important;flex-direction:column;align-items:center;justify-content:center;
+body[data-rail="1"] .rail-circ:not(.rail-open) > *{display:none!important}
+body[data-rail="1"] .rail-circ > .rail-cap{display:flex!important;flex-direction:column;align-items:center;justify-content:center;
   gap:2px;font-size:9px;line-height:1.1;text-align:center;padding:2px;color:var(--fg);width:100%;height:100%}
-body.rail-mode .rail-circ > .rail-cap svg{width:20px;height:20px;stroke:currentColor;stroke-width:1.7;fill:none;stroke-linecap:round;stroke-linejoin:round}
-body.rail-mode .rail-circ.on,body.rail-mode .rail-circ.rail-open{border-color:var(--acc);background:rgba(255,138,61,.16)}
-body.rail-mode .rail-circ.rail-open{position:fixed;z-index:62;left:80px;right:auto;width:206px;height:auto;min-height:0;max-height:64vh;
+body[data-rail="1"] .rail-circ > .rail-cap svg{width:20px;height:20px;stroke:currentColor;stroke-width:1.7;fill:none;stroke-linecap:round;stroke-linejoin:round}
+body[data-rail="1"] .rail-circ.on,body[data-rail="1"] .rail-circ.rail-open{border-color:var(--acc);background:rgba(255,138,61,.16)}
+body[data-rail="1"] .rail-circ.rail-open{position:fixed;z-index:62;left:80px;right:auto;width:206px;height:auto;min-height:0;max-height:64vh;
   display:block;padding:40px 12px 12px;overflow:auto;border-radius:16px;background:rgba(16,19,26,.97);
   border:1px solid rgba(255,255,255,.16);box-shadow:0 14px 40px rgba(0,0,0,.65);touch-action:none;cursor:grab}
-body.rail-mode .rail-circ.rail-open > *{display:revert!important}
-body.rail-mode .rail-circ.rail-open > .rail-cap{display:none!important}
-body.rail-mode .rail-circ.rail-open > .lbl{display:flex!important;font-size:12px;align-items:center;justify-content:space-between;width:100%}
-body.rail-mode .rail-circ.rail-open > .seg,body.rail-mode .rail-circ.rail-open > .chips{display:flex!important;flex-wrap:wrap;gap:6px}
-body.rail-mode .rail-circ.rail-open > input[type=range]{display:block!important;width:100%}
-body.rail-mode .rail-extra{display:none!important}
-body.rail-mode .rail-more-open .rail-extra{display:revert!important}
-body.rail-mode .rail-circ > .rail-x{display:none}
-body.rail-mode .rail-circ.rail-open > .rail-x{display:block!important;position:absolute;top:7px;left:8px;width:30px;height:30px;
+body[data-rail="1"] .rail-circ.rail-open > *{display:revert!important}
+body[data-rail="1"] .rail-circ.rail-open > .rail-cap{display:none!important}
+body[data-rail="1"] .rail-circ.rail-open > .lbl{display:flex!important;font-size:12px;align-items:center;justify-content:space-between;width:100%}
+body[data-rail="1"] .rail-circ.rail-open > .seg,body[data-rail="1"] .rail-circ.rail-open > .chips{display:flex!important;flex-wrap:wrap;gap:6px}
+body[data-rail="1"] .rail-circ.rail-open > input[type=range]{display:block!important;width:100%}
+body[data-rail="1"] .rail-extra{display:none!important}
+body[data-rail="1"] .rail-more-open .rail-extra{display:revert!important}
+body[data-rail="1"] .rail-circ > .rail-x{display:none}
+body[data-rail="1"] .rail-circ.rail-open > .rail-x{display:block!important;position:absolute;top:7px;left:8px;width:30px;height:30px;
   border-radius:50%;background:rgba(255,255,255,.14);color:var(--tx);font-size:13px;line-height:1;z-index:3;cursor:pointer}
-body.rail-mode .rail-circ.rail-open::before{content:'';position:absolute;top:0;left:0;right:0;height:40px;
+body[data-rail="1"] .rail-circ.rail-open::before{content:'';position:absolute;top:0;left:0;right:0;height:40px;
   background:rgba(255,255,255,.05);border-radius:16px 16px 0 0;pointer-events:none}
 /* small phones: six top-bar buttons plus the wordmark overflowed the row, which pushed
    the About link off the left edge where it could not be tapped */

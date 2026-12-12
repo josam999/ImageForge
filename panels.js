@@ -47,6 +47,11 @@
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">' +
       '<path d="M6 14l6-6 6 6"/></svg></button>' +
       '<button class="panel-x" data-close="1" aria-label="إغلاق">✕</button></div></div>';
+    /* Which shape the panel takes is decided here, synchronously, before anything is
+       measured. It used to be set inside the frame callback in buildRail, so whether a
+       panel came out as a rail or a column depended on whether that frame landed before
+       the measurement - two people opening the same panel could get two layouts. */
+    document.body.dataset.rail = (!RAIL_SKIP[id] && !isPhone()) ? '1' : '0';
     body().innerHTML = html;
     /* a slider with no name is a slider a screen reader calls "slider". Every panel row
        already shows its label in a .lbl, so borrow that text as the accessible name. */
@@ -110,6 +115,7 @@
   function close() {
     const panel = document.getElementById('panel');
     panel.hidden = true;
+    delete document.body.dataset.rail;
     panel.style.height = '';
     document.body.classList.remove('panel-open');
     document.documentElement.style.setProperty('--panelh', '0px');
@@ -1323,8 +1329,7 @@
     const panel = document.getElementById('panel');
     const bodyEl = document.getElementById('panelBody');
     if (!panel || !bodyEl) return;
-    const railMode = !RAIL_SKIP[UI.panel] && !isPhone();
-    document.body.classList.toggle('rail-mode', railMode);
+    const railMode = document.body.dataset.rail === '1';
     if (!railMode) {
       bodyEl.querySelectorAll('.rail-circ').forEach((n) => { n.classList.remove('rail-circ', 'rail-open'); });
       panel.style.bottom = '';
@@ -1397,7 +1402,7 @@
     bodyEl.dataset.railWired = '1';
     bodyEl.addEventListener('click', (ev) => {
       const circ = ev.target.closest('.rail-circ');
-      if (!circ || !document.body.classList.contains('rail-mode')) return;
+      if (!circ || document.body.dataset.rail !== '1') return;
       if (ev.target.closest('.rail-x')) {
         circ.classList.remove('rail-open');
         bodyEl.classList.remove('rail-more-open');
