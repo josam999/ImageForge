@@ -55,6 +55,9 @@
     <button class="icon-btn primary" id="btnSave" title="حفظ" aria-label="حفظ" disabled>
       <svg viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 20h16"/></svg>
     </button>
+    <button class="icon-btn" id="btnClearDevice" title="امسح بيانات الجهاز" aria-label="امسح بيانات الجهاز">
+      <svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>
+    </button>
     <a class="icon-btn" href="about.html" title="عن الأداة · About ImageForge" aria-label="عن الأداة" style="text-decoration:none;color:inherit"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.4a2.5 2.5 0 1 1 3.4 2.3c-.7.3-1 .8-1 1.5v.4"/><path d="M12 17h.01"/></svg></a>
   </div>
 </header>
@@ -177,6 +180,21 @@
 <script src="camera.js?v=47"></script>
 <script src="app.js?v=54"></script>
 <script src="save.js?v=50"></script>
+<script>
+/* Everything ImageForge keeps about the person's own photo lives in this browser: the
+   project autosave in IndexedDB and the custom filters in localStorage. One action takes
+   both away, so a shared machine is left with nothing of theirs on it. */
+(function(){
+  var b=document.getElementById('btnClearDevice');
+  if(!b)return;
+  b.addEventListener('click',function(){
+    if(!confirm('هيتشال المشروع المحفوظ والفلاتر المخصصة من المتصفح ده. الصور اللي حفظتها على جهازك مش هتتأثر. نكمل؟'))return;
+    try{localStorage.removeItem('imgforge.filters.v1')}catch(e){}
+    try{indexedDB.deleteDatabase('imageforge')}catch(e){}
+    location.reload();
+  });
+})();
+</script>
 <script data-goatcounter="https://josam999.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 </body>
 </html>
