@@ -745,9 +745,21 @@ window.__lens = () => {
 const EDITOR_HANDOFF = true;
 if (!EDITOR_HANDOFF) document.querySelectorAll('#openEditor,#shotEditor').forEach(b => { b.style.display = 'none'; });
 
+/* Say what actually stopped the camera. The old single line blamed HTTPS even when
+   the page was already on HTTPS and the real cause was a refused permission or no camera. */
+function camErrorText(err) {
+  const name = (err && err.name) ? err.name : '';
+  if (!window.isSecureContext) return 'الكاميرا محتاجة اتصال آمن — افتح الصفحة على HTTPS';
+  if (name === 'NotAllowedError' || name === 'SecurityError') return 'المتصفح رفض إذن الكاميرا — اسمح بالكاميرا من إعدادات الموقع وجرّب تاني';
+  if (name === 'NotFoundError' || name === 'DevicesNotFoundError' || name === 'OverconstrainedError') return 'مفيش كاميرا متاحة على الجهاز ده — افتح الصفحة على موبايل أو وصّل كاميرا';
+  if (name === 'NotReadableError' || name === 'TrackStartError') return 'الكاميرا مستخدمة في تطبيق تاني — اقفله وجرّب تاني';
+  if (name === 'AbortError') return 'المتصفح وقف تشغيل الكاميرا — جرّب تاني';
+  return 'مش قادر أفتح الكاميرا' + (name ? ' (' + name + ')' : '');
+}
+
 buildLenses();
-startCam().then(initTracker).catch(() => {
-  statusEl.textContent = 'محتاج إذن الكاميرا — افتح الصفحة على HTTPS';
+startCam().then(initTracker).catch((err) => {
+  statusEl.textContent = camErrorText(err);
 });
 requestAnimationFrame(loop);
 setTimeout(detectTick, 400);
