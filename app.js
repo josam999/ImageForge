@@ -102,7 +102,7 @@
       }
     }).catch(() => {
       G.Core.busy(false);
-      G.Core.toast('مش قادر أفتح الصورة دي — الأداة بتفتح JPG وPNG وWEBP', 3200);
+      G.Core.toast('مش قادر أفتح الصورة دي — الأداة بتفتح JPG وPNG وWEBP', 3200, 2);
     });
   }
 
@@ -186,7 +186,7 @@
       G.Core.toast('اتحفظت ' + w + '×' + h);
     } catch (e) {
       G.Core.busy(false);
-      G.Core.toast('فشل الحفظ — جرّب صورة أصغر');
+      G.Core.toast('فشل الحفظ — جرّب صورة أصغر', 3600, 2);
     }
   }
 

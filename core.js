@@ -570,13 +570,35 @@
 
   /* ---------- ui helpers ---------- */
   let toastT = null;
-  function toast(msg, ms) {
+  /* One toast element, so two things failing at once used to mean the second message
+     replaced the first - and a filter that did not save could bury a warning that the
+     project itself was not being saved. Messages now queue two deep, ordered by what
+     matters rather than by what fired first: 3 = work may be lost, 2 = something failed,
+     1 = it worked. A confirmation never displaces a warning. */
+  const toastQ = [];
+  let toastBusy = false;
+  function toast(msg, ms, pri) {
+    const item = { msg: msg, ms: ms || 1900, pri: pri == null ? 1 : pri };
+    if (toastBusy) {
+      toastQ.push(item);
+      toastQ.sort((a, b) => b.pri - a.pri);
+      if (toastQ.length > 2) toastQ.length = 2;
+      return;
+    }
+    showToast(item);
+  }
+  function showToast(item) {
     const t = $('#toast');
     if (!t) return;
-    t.textContent = msg;
+    toastBusy = true;
+    t.textContent = item.msg;
     t.classList.add('on');
     clearTimeout(toastT);
-    toastT = setTimeout(() => t.classList.remove('on'), ms || 1900);
+    toastT = setTimeout(() => {
+      t.classList.remove('on');
+      toastBusy = false;
+      if (toastQ.length) showToast(toastQ.shift());
+    }, item.ms);
   }
   function busy(on, text) {
     const b = $('#busy');

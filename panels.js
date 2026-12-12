@@ -720,7 +720,7 @@
          promising a save that will be gone after a reload; it stays for this session. */
       G.Core.toast(saved.saved === false
         ? 'الفلتر شغال دلوقتي، بس المتصفح رافض يحفظه. هيفضل لحد ما تقفل الصفحة'
-        : 'الفلتر اتحفظ', saved.saved === false ? 3600 : 1900);
+        : 'الفلتر اتحفظ', saved.saved === false ? 3600 : 1900, saved.saved === false ? 3 : 1);
       filtersPanel();
     };
   }
@@ -732,7 +732,7 @@
     S.filterId = rec.id;
     G.Core.toast(rec.saved === false
       ? 'الفلتر شغال دلوقتي، بس المتصفح رافض يحفظه. هيفضل لحد ما تقفل الصفحة'
-      : 'اتحفظ في الفلاتر', rec.saved === false ? 3600 : 1900);
+      : 'اتحفظ في الفلاتر', rec.saved === false ? 3600 : 1900, rec.saved === false ? 3 : 1);
     if (UI.panel === 'filters') filtersPanel();
   }
 

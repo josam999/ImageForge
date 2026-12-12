@@ -81,7 +81,7 @@
     const msg = /quota|Quota|storage/i.test(String(e && e.message))
       ? 'مساحة التخزين على الجهاز مليانة، فمش قادر أحفظ نسخة احتياطية. نزّل الصورة عشان متضيعش.'
       : 'المتصفح مش سامح بالتخزين المحلي (وضع خاص؟) فمش قادر أحفظ نسخة احتياطية. نزّل الصورة عشان متضيعش.';
-    if (core() && core().toast) core().toast(msg);
+    if (core() && core().toast) core().toast(msg, 4200, 3);
   }
 
   function noteSource(file) { srcBlob = file || null; srcBlobFor = null; }
