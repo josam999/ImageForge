@@ -441,7 +441,7 @@
     S.name = (file.name || 'image').replace(/\.[^.]+$/, '') || 'imageforge';
     let bmp = null;
     try {
-      bmp = await createImageBitmap(file);
+      bmp = await decodeWithTimeout(file, 8000);
     } catch (e) {
       bmp = await loadViaImg(file);
     }
@@ -460,6 +460,15 @@
       const tail = new Uint8Array(await file.slice(file.size - 2).arrayBuffer());
       S.truncated = !(tail.length === 2 && tail[0] === 0xFF && tail[1] === 0xD9);
     } catch (e) { S.truncated = false; }
+  }
+
+  function decodeWithTimeout(file, ms) {
+    return new Promise((res, rej) => {
+      let done = false;
+      const timer = setTimeout(() => { if (!done) { done = true; rej(new Error("decode timeout")); } }, ms);
+      createImageBitmap(file).then((bmp) => { if (done) return; done = true; clearTimeout(timer); res(bmp); })
+        .catch((e) => { if (done) return; done = true; clearTimeout(timer); rej(e); });
+    });
   }
 
   function loadViaImg(file) {
