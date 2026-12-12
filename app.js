@@ -107,6 +107,20 @@
   }
 
   /* ---------- export ---------- */
+  /* The download name comes from whatever the photo was called, and a phone will hand over
+     names with slashes, quotes, control characters or two hundred characters in them. A
+     slash makes some browsers refuse the download or invent a folder, and a long Arabic name
+     blows past the 255-byte limit of most filesystems because each letter is two bytes. So:
+     drop path separators and reserved characters, trim trailing dots and spaces, and keep the
+     stem short enough that the extension still fits. */
+  function safeFileName(raw) {
+    let n = String(raw == null ? '' : raw);
+    n = n.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_');
+    n = n.replace(/^[. ]+|[. ]+$/g, '');
+    if (n.length > 60) n = n.slice(0, 60).replace(/[. ]+$/g, '');
+    return n || 'imageforge';
+  }
+
   function savePanel() {
     const out = G.Core.outSize();
     const longest = Math.max(out.w, out.h);
@@ -163,7 +177,7 @@
     try {
       const { blob, w, h } = await G.Render.toBlob(type, quality, maxSide);
       const ext = type === 'image/png' ? 'png' : 'jpg';
-      const name = (S.name || 'imageforge') + '-forge.' + ext;
+      const name = safeFileName(S.name) + '-forge.' + ext;
       const file = new File([blob], name, { type });
       if (share && navigator.canShare && navigator.canShare({ files: [file] })) {
         try {
