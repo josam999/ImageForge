@@ -330,7 +330,7 @@
         <button class="ctl ${S.flipH ? 'on' : ''}" id="flipH"><svg viewBox="0 0 24 24"><path d="M12 3v18"/><path d="M9 7 4 12l5 5z"/><path d="m15 7 5 5-5 5z"/></svg>قلب أفقي</button>
         <button class="ctl ${S.flipV ? 'on' : ''}" id="flipV"><svg viewBox="0 0 24 24"><path d="M3 12h18"/><path d="M7 9 12 4l5 5z"/><path d="m7 15 5 5 5-5z"/></svg>قلب رأسي</button>
       </div>
-      <p class="hint">الميل هنا بيزوّم الصورة تلقائي عشان ما يبانش فراغ في الأطراف. اسحب الشريط أو استخدم الأزرار.</p>`);
+      <p class="hint">الميل هنا بيكبّر الصورة تلقائي شوية عشان ما يبانش فراغ في الأطراف. اسحب الشريط أو استخدم الأزرار.</p>`);
     bindSlider('angle', (v, done) => { S.angle = v; G.Render.preview(); if (done) G.Core.push(); }, v => v.toFixed(1) + '°');
     h.querySelector('#rotL').onclick = () => G.Tools.rotateQuarter(-1);
     h.querySelector('#rotR').onclick = () => G.Tools.rotateQuarter(1);
