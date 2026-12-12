@@ -48,6 +48,16 @@
       '<path d="M6 14l6-6 6 6"/></svg></button>' +
       '<button class="panel-x" data-close="1" aria-label="إغلاق">✕</button></div></div>';
     body().innerHTML = html;
+    /* a slider with no name is a slider a screen reader calls "slider". Every panel row
+       already shows its label in a .lbl, so borrow that text as the accessible name. */
+    [...body().querySelectorAll('input[type=range],select')].forEach((inp) => {
+      if (inp.getAttribute('aria-label')) return;
+      const row = inp.closest('.row,.group,.seg') || inp.parentElement;
+      const lbl = row && row.querySelector('.lbl');
+      const name = lbl ? lbl.textContent.replace(/[0-9٠-٩]+([.,][0-9٠-٩]+)?/g, '').trim() : '';
+      if (name) inp.setAttribute('aria-label', name);
+      else if (inp.id) inp.setAttribute('aria-label', inp.id);
+    });
     panel.style.height = '';
     panel.hidden = false;
     document.body.classList.add('panel-open');
@@ -64,6 +74,7 @@
       document.documentElement.style.setProperty('--panelh', h + 'px');
       G.Render.preview();
       if (G.Panels.buildRail) G.Panels.buildRail();
+      if (G.Panels.markScroll) { G.Panels.markScroll(); setTimeout(() => G.Panels.markScroll(), 150); }
     });
     const x = head.querySelector('[data-close]');
     if (x) x.onclick = close;
@@ -109,6 +120,27 @@
     panel.dataset.sheet = frac >= 0.7 ? 'full' : 'half';
     G.Render.preview();
   }
+  /* A panel taller than the room it has scrolls, and a touch scrollbar only shows while a
+     finger is moving, so a last row of buttons could sit unseen. Flag it and the sheet
+     wears a soft edge that says there is more. */
+  G.Panels.markScroll = function () {
+    const panel = document.getElementById('panel');
+    const b = document.getElementById('panelBody');
+    if (!panel || !b) return;
+    const atBottom = b.scrollTop + b.clientHeight >= b.scrollHeight - 4;
+    panel.classList.toggle('scroll-hint', b.scrollHeight > b.clientHeight + 4 && !atBottom);
+    if (b.dataset.scrollWired) return;
+    b.dataset.scrollWired = '1';
+    /* the hint follows the scroll, and follows the layout when a panel grows after it opens */
+    const repaint = () => { G.Panels.markScroll(); };
+    b.addEventListener('scroll', repaint, { passive: true });
+    /* a finger drag repaints the hint even where the browser defers the scroll event */
+    b.addEventListener('touchmove', repaint, { passive: true });
+    b.addEventListener('wheel', repaint, { passive: true });
+    if (typeof ResizeObserver !== 'undefined') {
+      new ResizeObserver(() => { G.Panels.markScroll(); }).observe(b);
+    }
+  };
   G.Panels.sheetSet = sheetSet;
   G.Panels.toggleSheet = function () {
     const panel = document.getElementById('panel');
@@ -1316,6 +1348,15 @@
   };
   /* rotating a phone or resizing across the breakpoint swaps a rail for a sheet,
      so the open panel is rebuilt once the new width settles */
+  /* the sheet's contents are rebuilt on every open, and some panels fill in after that
+     (layer thumbnails, retouch rows), so watch the body itself instead of guessing when */
+  (function watchPanelBody() {
+    const b = document.getElementById('panelBody');
+    if (!b || typeof MutationObserver === 'undefined') return;
+    new MutationObserver(() => { if (G.Panels.markScroll) G.Panels.markScroll(); })
+      .observe(b, { childList: true, subtree: true });
+  })();
+
   (function wireBreakpoint() {
     if (!window.matchMedia) return;
     const mq = window.matchMedia(PHONE_Q);

@@ -5,8 +5,14 @@
   'use strict';
   const DB = 'imageforge', STORE = 'proj', KEY = 'last', DEBOUNCE = 1400;
   let timer = 0, dirty = false, saving = false, warned = false;
+  /* Two tabs share one record, so the second tab's autosave silently replaced the first
+     tab's work and neither said anything. Each tab now stamps what it writes and the
+     losing tab says so out loud instead of finding out after a reload. */
+  const TAB = Math.random().toString(36).slice(2);
+  let tabWarned = false;
   let srcBlob = null, srcBlobFor = null;
 
+  let lastWritten = 0;
   const core = () => G.Core;
   const S = () => G.Core.S;
 
@@ -131,7 +137,18 @@
         if (b) rec.sel = { png: b, active: !!s.sel.active };
       }
       if (dirty) badge('بيتحفظ…', 'busy');
+      if (!tabWarned) {
+        try {
+          const cur = await idbGet();
+          if (cur && cur.tab && cur.tab !== TAB && (cur.ts || 0) > (lastWritten || 0)) {
+            tabWarned = true;
+            core().toast('الصفحة دي مفتوحة في تاب تاني — الحفظ في التاب التاني أقدم من شغلك هنا. اقفل التاب الزيادة عشان شغلك ميضيعش', 4200);
+          }
+        } catch (e) { /* the check is a courtesy, never a reason to fail a save */ }
+      }
+      rec.tab = TAB;
       await idbPut(rec);
+      lastWritten = rec.ts;
       dirty = false;
       badge('محفوظ على جهازك');
     } catch (e) { dirty = true; warnOnce(e); }

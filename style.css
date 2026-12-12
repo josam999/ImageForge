@@ -317,13 +317,21 @@ body.panel-open #stage{padding-bottom:min(var(--panelh,0px),56vh)}
 
 @media (max-width:819px) and (max-height:430px){
   #panel{
-    position:fixed; left:auto; right:0; top:var(--tb); bottom:0; width:min(46vw,300px);
+    /* stop above the tool strip: reaching bottom:0 put the last row of controls behind it */
+    position:fixed; left:auto; right:0; top:var(--tb); bottom:var(--toolbarh,0px);
+    width:min(46vw,300px);
     order:0; max-height:none; border-radius:0; border-top:0;
     border-right:1px solid var(--line); padding-top:8px;
   }
+  /* a column that can scroll has to look like one, so the last row is not a surprise */
+  #panelBody{scrollbar-width:thin}
   #stage{padding-right:min(46vw,300px); padding-bottom:0}
   #toolbar{left:0;right:0}
 }
+
+/* a sheet or column with more below the fold wears a soft bottom edge */
+#panel.scroll-hint::after{content:'';position:absolute;left:0;right:0;bottom:0;height:26px;pointer-events:none;
+  border-radius:0 0 18px 18px;background:linear-gradient(to top,rgba(20,23,30,.96),rgba(20,23,30,0))}
 
 /* layers list */
 .ly-list{display:flex;flex-direction:column;gap:6px;max-height:34vh;overflow:auto;margin:2px 0 4px}
