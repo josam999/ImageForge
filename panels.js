@@ -56,7 +56,9 @@
       // open at a comfortable height; dragging the grip can grow it to full
       const vh = Math.round(window.visualViewport ? window.visualViewport.height : window.innerHeight);
       const nat = panel.getBoundingClientRect().height;
-      const cap = Math.round(vh * 0.62);
+      /* on a phone the sheet may not eat the photo: 54% leaves the canvas above it,
+         and the stage reserves exactly this much (body.panel-open #stage) */
+      const cap = Math.round(vh * (isPhone() ? 0.54 : 0.62));
       const h = Math.min(nat, cap);
       if (nat > cap) panel.style.height = h + 'px';
       document.documentElement.style.setProperty('--panelh', h + 'px');
@@ -89,13 +91,19 @@
      chevron next to the title toggles half <-> full for anyone who would
      rather tap than drag. */
   G.Panels = G.Panels || {};   // the rest of this file fills it in at the end
+  /* Below 820px the panel is a bottom sheet that the stage makes room for, so the
+     photo is never behind the controls. The circle rail is a wide-screen affordance
+     only: on a phone it sat over the corner of the photo being edited. */
+  const PHONE_Q = '(max-width:819px)';
+  const isPhone = () => !!(window.matchMedia && window.matchMedia(PHONE_Q).matches);
   const SHEET_HALF = 0.5, SHEET_FULL = 0.88;
   const vph = () => Math.round(window.visualViewport ? window.visualViewport.height : window.innerHeight);
 
   function sheetSet(frac) {
     const panel = document.getElementById('panel');
     if (!panel || panel.hidden) return;
-    const h = Math.round(vph() * frac);
+    /* dragging to full on a phone would hide the photo entirely; cap it there */
+    const h = Math.round(vph() * (isPhone() ? Math.min(frac, 0.6) : frac));
     panel.style.height = h + 'px';
     document.documentElement.style.setProperty('--panelh', h + 'px');
     panel.dataset.sheet = frac >= 0.7 ? 'full' : 'half';
@@ -644,7 +652,11 @@
       const saved = rec ? P.update(rec.id, { name: nm, adj: draft }) : P.add(nm, draft, null);
       S.filterId = saved.id;
       G.Core.push();
-      G.Core.toast('الفلتر اتحفظ');
+      /* the browser can refuse to store (private mode, full quota). Say so instead of
+         promising a save that will be gone after a reload; it stays for this session. */
+      G.Core.toast(saved.saved === false
+        ? 'الفلتر شغال دلوقتي، بس المتصفح رافض يحفظه. هيفضل لحد ما تقفل الصفحة'
+        : 'الفلتر اتحفظ', saved.saved === false ? 3600 : 1900);
       filtersPanel();
     };
   }
@@ -654,7 +666,9 @@
     if (!nm) return;
     const rec = P.add(nm.trim(), S.adj, null);
     S.filterId = rec.id;
-    G.Core.toast('اتحفظ في الفلاتر');
+    G.Core.toast(rec.saved === false
+      ? 'الفلتر شغال دلوقتي، بس المتصفح رافض يحفظه. هيفضل لحد ما تقفل الصفحة'
+      : 'اتحفظ في الفلاتر', rec.saved === false ? 3600 : 1900);
     if (UI.panel === 'filters') filtersPanel();
   }
 
@@ -1251,7 +1265,7 @@
     const panel = document.getElementById('panel');
     const bodyEl = document.getElementById('panelBody');
     if (!panel || !bodyEl) return;
-    const railMode = !RAIL_SKIP[UI.panel];
+    const railMode = !RAIL_SKIP[UI.panel] && !isPhone();
     document.body.classList.toggle('rail-mode', railMode);
     if (!railMode) {
       bodyEl.querySelectorAll('.rail-circ').forEach((n) => { n.classList.remove('rail-circ', 'rail-open'); });
@@ -1300,6 +1314,16 @@
     });
     if (!more.querySelector('.rail-extra') && !extras) more.remove();
   };
+  /* rotating a phone or resizing across the breakpoint swaps a rail for a sheet,
+     so the open panel is rebuilt once the new width settles */
+  (function wireBreakpoint() {
+    if (!window.matchMedia) return;
+    const mq = window.matchMedia(PHONE_Q);
+    const onChange = () => { if (UI.panel && G.Panels.open) G.Panels.open(UI.panel); };
+    if (mq.addEventListener) mq.addEventListener('change', onChange);
+    else if (mq.addListener) mq.addListener(onChange);
+  })();
+
   (function wireRail() {
     const bodyEl = document.getElementById('panelBody');
     if (!bodyEl || bodyEl.dataset.railWired) return;

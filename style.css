@@ -290,6 +290,41 @@ body.panel-open #btnCompare{bottom:calc(var(--panelh,0px) + var(--toolbarh,0px) 
 
 body.panel-open #stage{padding-bottom:min(var(--panelh,0px),56vh)}
 
+/* Phones and small tablets: the panel is part of the column instead of floating over
+   the photo. The stage is the flexible row, so the photo shrinks into the room left
+   above the sheet instead of being covered by it. Desktop (>=820px) keeps its side
+   panel and the circle rail untouched. */
+@media (max-width:819px){
+  #stage{order:0}
+  #panel{
+    order:1; position:relative; left:auto; right:auto; top:auto; bottom:auto; width:auto;
+    flex:0 0 auto; z-index:40;
+    /* never eat the photo: ~120px of stage always stays, and a landscape phone
+       (360px tall) gets a shorter sheet than a portrait one */
+    max-height:clamp(120px, 54vh, calc(100vh - 260px));
+    border-radius:18px 18px 0 0; border-top:1px solid var(--line);
+    box-shadow:0 -10px 30px rgba(0,0,0,.45);
+    padding-bottom:calc(6px + env(safe-area-inset-bottom));
+  }
+  #toolbar{order:2}
+  /* the sheet is in the flow now, so nothing has to be reserved for it */
+  body.panel-open #stage{padding-bottom:0}
+  /* a short landscape phone has no room for a sheet under the photo: a 120px sheet left
+     the canvas 113px tall and the photo hung over the controls. Give it a side column
+     instead, the same shape the desktop uses. */
+  #stage{overflow:hidden}
+}
+
+@media (max-width:819px) and (max-height:430px){
+  #panel{
+    position:fixed; left:auto; right:0; top:var(--tb); bottom:0; width:min(46vw,300px);
+    order:0; max-height:none; border-radius:0; border-top:0;
+    border-right:1px solid var(--line); padding-top:8px;
+  }
+  #stage{padding-right:min(46vw,300px); padding-bottom:0}
+  #toolbar{left:0;right:0}
+}
+
 /* layers list */
 .ly-list{display:flex;flex-direction:column;gap:6px;max-height:34vh;overflow:auto;margin:2px 0 4px}
 .ly-row{display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:rgba(255,255,255,.03)}

@@ -26,6 +26,20 @@
   })();
   /* a resize or a phone rotation changes the room the photo has, so refit it */
   window.addEventListener('resize', () => { if (G.Render && G.Render.preview) G.Render.preview(); });
+  /* the stage itself changes size when the sheet opens, is dragged taller, or the phone
+     turns, and a photo fitted to the old box then hangs over the controls. Refit whenever
+     the box the photo is drawn into changes, not only when the window does. */
+  (function watchStage() {
+    const st = $('#stage');
+    if (!st || typeof ResizeObserver === 'undefined') return;
+    let last = '';
+    new ResizeObserver(() => {
+      const k = st.clientWidth + 'x' + st.clientHeight;
+      if (k === last) return;
+      last = k;
+      if (G.Render && G.Render.preview) G.Render.preview();
+    }).observe(st);
+  })();
   (function toolbarSwipeGuard() {
     const bar = $('#toolbar');
     if (!bar) return;

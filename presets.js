@@ -35,17 +35,26 @@
 
   const KEY = 'imgforge.filters.v1';
 
+  /* The list the user is working with right now. It is the source of truth for the
+     session even when the browser refuses to persist it (private mode, full quota),
+     so a filter built on a full phone is never lost before the page is closed. */
+  let mem = null;
+
   function loadCustom() {
+    if (mem) return mem.slice();
     try {
       const raw = localStorage.getItem(KEY);
-      if (!raw) return [];
-      const list = JSON.parse(raw);
-      return Array.isArray(list) ? list.filter(f => f && f.id && f.name && f.adj) : [];
-    } catch (e) { return []; }
+      const list = raw ? JSON.parse(raw) : [];
+      mem = Array.isArray(list) ? list.filter(f => f && f.id && f.name && f.adj) : [];
+    } catch (e) { mem = []; }
+    return mem.slice();
   }
 
+  /* returns true only when the list really reached storage, so the caller can stop
+     telling the user it was saved when the browser quietly refused */
   function saveCustom(list) {
-    try { localStorage.setItem(KEY, JSON.stringify(list)); } catch (e) {}
+    mem = list.slice();
+    try { localStorage.setItem(KEY, JSON.stringify(list)); return true; } catch (e) { return false; }
   }
 
   function all() { return BUILTIN.concat(loadCustom()); }
@@ -59,7 +68,7 @@
     const list = loadCustom();
     const id = 'u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
     const rec = { id, name: name || ('فلتر ' + (list.length + 1)), adj: Object.assign({}, ZERO, adj), tint: tint || null };
-    list.push(rec); saveCustom(list);
+    list.push(rec); rec.saved = saveCustom(list);
     return rec;
   }
 
@@ -69,7 +78,7 @@
     if (i < 0) return null;
     list[i] = Object.assign({}, list[i], patch);
     if (patch.adj) list[i].adj = Object.assign({}, list[i].adj, patch.adj);
-    saveCustom(list);
+    list[i].saved = saveCustom(list);
     return list[i];
   }
 
