@@ -439,12 +439,7 @@
       return null;
     }
     S.name = (file.name || 'image').replace(/\.[^.]+$/, '') || 'imageforge';
-    let bmp = null;
-    try {
-      bmp = await decodeWithTimeout(file, 8000);
-    } catch (e) {
-      bmp = await loadViaImg(file);
-    }
+    const bmp = await decodeImage(file);
     const ok = setImage(bmp);
     if (ok) await warnIfTruncated(file);
     return ok;
@@ -460,6 +455,33 @@
       const tail = new Uint8Array(await file.slice(file.size - 2).arrayBuffer());
       S.truncated = !(tail.length === 2 && tail[0] === 0xFF && tail[1] === 0xD9);
     } catch (e) { S.truncated = false; }
+  }
+
+  /* What this device does with createImageBitmap is learned once and remembered: a machine
+     that has never answered is not asked again for the rest of the session, so one bad call
+     cannot cost eight seconds on every open. A machine that answered quickly keeps the
+     deadline for the odd hang, and a fallback is logged once so a later round can see it. */
+  let cibState = 'unknown';   // 'unknown' | 'good' | 'broken'
+  let cibLogged = false;
+  const nowMs = () => ((window.performance && performance.now) ? performance.now() : Date.now());
+
+  async function decodeImage(file) {
+    if (cibState === 'broken') return loadViaImg(file);
+    const t0 = nowMs();
+    try {
+      const bmp = await decodeWithTimeout(file, 8000);
+      const ms = nowMs() - t0;
+      if (cibState === 'unknown') cibState = ms < 1500 ? 'good' : 'broken';
+      if (ms > 4000) console.info('[ImageForge] createImageBitmap took ' + Math.round(ms) + 'ms for ' + (file.name || 'an image'));
+      return bmp;
+    } catch (e) {
+      cibState = 'broken';
+      if (!cibLogged) {
+        cibLogged = true;
+        console.info('[ImageForge] createImageBitmap did not answer; decoding through an image element for the rest of this session. ' + ((e && e.message) || e));
+      }
+      return loadViaImg(file);
+    }
   }
 
   function decodeWithTimeout(file, ms) {
