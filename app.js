@@ -95,10 +95,14 @@
     G.Core.busy(true, 'بفتح الصورة…');
     G.Core.loadFile(f).then(() => {
       G.Core.busy(false);
-      if (S.img) G.Core.toast('الصورة اتفتحت');
+      if (S.img) {
+        // a cut-off JPEG opens anyway, so the warning has to be the last word, not the first
+        if (S.truncated) G.Core.toast('الملف ده ناقص أو تالف — الصورة اتفتحت، بس ممكن تكون مش كاملة. لو تقدر تجيب النسخة الأصلية يبقى أحسن.', 5200);
+        else G.Core.toast('الصورة اتفتحت');
+      }
     }).catch(() => {
       G.Core.busy(false);
-      G.Core.toast('مش قادر أفتح الصورة دي');
+      G.Core.toast('مش قادر أفتح الصورة دي — الأداة بتفتح JPG وPNG وWEBP', 3200);
     });
   }
 

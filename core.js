@@ -435,7 +435,7 @@
   async function loadFile(file) {
     if (!file) return null;
     if (!/^image\//.test(file.type) && !/\.(jpe?g|png|webp|gif|bmp|avif|heic)$/i.test(file.name || '')) {
-      toast('الملف ده مش صورة');
+      toast('الملف ده مش صورة أقدر أفتحها — الأداة بتفتح JPG وPNG وWEBP', 3200);
       return null;
     }
     S.name = (file.name || 'image').replace(/\.[^.]+$/, '') || 'imageforge';
@@ -445,7 +445,21 @@
     } catch (e) {
       bmp = await loadViaImg(file);
     }
-    return setImage(bmp);
+    const ok = setImage(bmp);
+    if (ok) await warnIfTruncated(file);
+    return ok;
+  }
+
+  /* A JPEG that was cut off still decodes - the browser paints whatever arrived and stops -
+     so the picture looks opened while a band of it is missing. Every complete JPEG ends with
+     the EOI marker FF D9, so two bytes at the end of the file settle it, with no decoder work. */
+  async function warnIfTruncated(file) {
+    const isJpeg = /\.jpe?g$/i.test(file.name || '') || /jpeg/i.test(file.type || '');
+    if (!isJpeg || !file.size || file.size < 4) return;
+    try {
+      const tail = new Uint8Array(await file.slice(file.size - 2).arrayBuffer());
+      S.truncated = !(tail.length === 2 && tail[0] === 0xFF && tail[1] === 0xD9);
+    } catch (e) { S.truncated = false; }
   }
 
   function loadViaImg(file) {
