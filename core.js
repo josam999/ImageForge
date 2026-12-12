@@ -380,7 +380,7 @@
     if (S.hist[S.histI] && S.hist[S.histI].snap === s && !entry.patches.length) return;
     S.hist = S.hist.slice(0, S.histI + 1);
     S.hist.push(entry);
-    if (S.hist.length > 40) S.hist.shift();
+    if (S.hist.length > 60) S.hist.shift();
     S.histI = S.hist.length - 1;
     updateHistBtns();
     if (G.Save && G.Save.schedule) G.Save.schedule();
@@ -536,6 +536,20 @@
   function nextFrame() { return new Promise(r => requestAnimationFrame(() => setTimeout(r, 0))); }
 
   G.$ = $; G.$$ = $$; G.clamp = clamp;
+  /* The Arabic webfont arrives after the first layout, and every label gets taller when
+     it does. Anything that measures the page and then sizes something from that
+     measurement is wrong until it runs again, so it registers here once and this runs it
+     after the font loads and after the window changes shape. */
+  G.Remeasure = G.Remeasure || (function () {
+    const jobs = [];
+    const run = () => { jobs.forEach((f) => { try { f(); } catch (e) { /* one bad job must not stop the rest */ } }); };
+    const later = () => requestAnimationFrame(run);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => setTimeout(later, 30));
+    window.addEventListener('resize', later);
+    window.addEventListener('orientationchange', later);
+    return { add(f) { jobs.push(f); return f; }, run: later };
+  })();
+
   G.Core = {
     S, oriented, outSize, resetCrop, rotateCrop, flipCrop,
     push, undo, redo, resetHistory, updateHistBtns, snap,

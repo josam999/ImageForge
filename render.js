@@ -572,6 +572,8 @@
     rafId = requestAnimationFrame(drawPreview);
   }
 
+  if (G.Remeasure) G.Remeasure.add(() => { if (G.Core && G.Core.S && G.Core.S.img) preview(); });
+
   function drawPreview() {
     rafId = 0;
     const cv = view();

@@ -67,14 +67,37 @@
       const vh = Math.round(window.visualViewport ? window.visualViewport.height : window.innerHeight);
       const nat = panel.getBoundingClientRect().height;
       /* on a phone the sheet may not eat the photo: 54% leaves the canvas above it,
-         and the stage reserves exactly this much (body.panel-open #stage) */
-      const cap = Math.round(vh * (isPhone() ? 0.54 : 0.62));
+         and the stage reserves exactly this much (body.panel-open #stage). The
+         short-landscape column is already bounded by the layout, so it is not capped. */
+      const sideCol = !!(window.matchMedia && window.matchMedia('(max-width:819px) and (max-height:430px)').matches);
+      const cap = sideCol ? Infinity : Math.round(vh * (isPhone() ? 0.54 : 0.62));
       const h = Math.min(nat, cap);
       if (nat > cap) panel.style.height = h + 'px';
       document.documentElement.style.setProperty('--panelh', h + 'px');
       G.Render.preview();
       if (G.Panels.buildRail) G.Panels.buildRail();
-      if (G.Panels.markScroll) { G.Panels.markScroll(); setTimeout(() => G.Panels.markScroll(), 150); }
+      if (G.Panels.markScroll) {
+        G.Panels.markScroll();
+        setTimeout(() => G.Panels.markScroll(), 150);
+        /* and again once the font is in, because the sheet was sized before it arrived */
+        if (G.Remeasure) {
+          G.Remeasure.add(function resheet() {
+            const pn = document.getElementById('panel');
+            if (!pn || pn.hidden) return;
+            /* the short-landscape column is bounded by the layout (top bar to tool strip),
+               so it must not be capped like a sheet or it leaves usable room on the floor */
+            const sideCol = !!(window.matchMedia && window.matchMedia('(max-width:819px) and (max-height:430px)').matches);
+            const v = Math.round(window.visualViewport ? window.visualViewport.height : window.innerHeight);
+            const c = sideCol ? Infinity : Math.round(v * (isPhone() ? 0.54 : 0.62));
+            const n = pn.getBoundingClientRect().height;
+            if (n > c) pn.style.height = c + 'px';
+            document.documentElement.style.setProperty('--panelh', Math.min(n, c) + 'px');
+            G.Render.preview();
+            if (G.Panels.markScroll) G.Panels.markScroll();
+          });
+          G.Remeasure.run();
+        }
+      }
     });
     const x = head.querySelector('[data-close]');
     if (x) x.onclick = close;
@@ -131,6 +154,9 @@
     panel.classList.toggle('scroll-hint', b.scrollHeight > b.clientHeight + 4 && !atBottom);
     if (b.dataset.scrollWired) return;
     b.dataset.scrollWired = '1';
+    /* the Arabic webfont lands after the panel is measured, which makes every label a
+       little taller: without this the content grew into the panel with nothing to say so */
+    if (G.Remeasure) G.Remeasure.add(() => { if (G.Panels.markScroll) G.Panels.markScroll(); });
     /* the hint follows the scroll, and follows the layout when a panel grows after it opens */
     const repaint = () => { G.Panels.markScroll(); };
     b.addEventListener('scroll', repaint, { passive: true });
