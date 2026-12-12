@@ -17,6 +17,13 @@
     document.documentElement.style.setProperty('--toolbarh', h + 'px');
   }
   window.addEventListener('resize', setToolbarVar);
+  /* the strip changes height when the labels wrap or the safe area changes, and the
+     panel and the compare pill are positioned from --toolbarh, so keep it exact. */
+  (function watchToolbar() {
+    const bar = $('#toolbar');
+    if (!bar || typeof ResizeObserver === 'undefined') return;
+    new ResizeObserver(setToolbarVar).observe(bar);
+  })();
   /* a resize or a phone rotation changes the room the photo has, so refit it */
   window.addEventListener('resize', () => { if (G.Render && G.Render.preview) G.Render.preview(); });
   (function toolbarSwipeGuard() {
