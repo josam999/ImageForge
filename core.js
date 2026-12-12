@@ -464,6 +464,12 @@
     S.srcW = src.width || src.naturalWidth;
     S.srcH = src.height || src.naturalHeight;
     if (!S.srcW || !S.srcH) { toast('مش عارف أقرا الصورة دي'); return null; }
+    /* The help page says about 50 megapixels is fine and larger may fail to save on a
+       small phone. Say it at the moment the photo is opened, not after a failed save. */
+    const mp = (S.srcW * S.srcH) / 1e6;
+    if (mp > 50) {
+      toast('الصورة دي كبيرة: ' + Math.round(mp) + ' ميجابكسل. ممكن الحفظ يفشل على موبايل بإمكانيات محدودة — صغّرها من «حجم» الأول لو حصل.', 4600);
+    }
     S.rot90 = 0; S.flipH = false; S.flipV = false; S.angle = 0;
     S.resize = null;
     S.adj = Object.assign({}, G.Presets.ZERO);
