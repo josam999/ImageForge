@@ -4,7 +4,7 @@
 (function (G) {
   'use strict';
   const DB = 'imageforge', STORE = 'proj', KEY = 'last', DEBOUNCE = 1400;
-  let timer = 0, dirty = false, saving = false, warned = false;
+  let timer = 0, dirty = false, saving = false, warned = false, warnedAt = 0;
   /* Two tabs share one record, so the second tab's autosave silently replaced the first
      tab's work and neither said anything. Each tab now stamps what it writes and the
      losing tab says so out loud instead of finding out after a reload. */
@@ -72,8 +72,12 @@
   });
 
   function warnOnce(e) {
-    if (warned) return;
+    /* Once per failure burst, not once per session: a warning shown an hour ago is not a
+       reason to stay silent now, and the person is still editing believing it is saved. */
+    const now = Date.now();
+    if (warned && now - warnedAt < 120000) return;
     warned = true;
+    warnedAt = now;
     const msg = /quota|Quota|storage/i.test(String(e && e.message))
       ? 'مساحة التخزين على الجهاز مليانة، فمش قادر أحفظ نسخة احتياطية. نزّل الصورة عشان متضيعش.'
       : 'المتصفح مش سامح بالتخزين المحلي (وضع خاص؟) فمش قادر أحفظ نسخة احتياطية. نزّل الصورة عشان متضيعش.';
@@ -149,6 +153,7 @@
       rec.tab = TAB;
       await idbPut(rec);
       lastWritten = rec.ts;
+      warned = false;
       dirty = false;
       badge('محفوظ على جهازك');
     } catch (e) { dirty = true; warnOnce(e); }
