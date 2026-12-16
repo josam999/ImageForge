@@ -1,6 +1,6 @@
 /* ImageForge — العدسات: تتبّع الوش على الجهاز (MediaPipe Face Landmarker)
    كل الحساب في المتصفح، مفيش أي رفع لأي سيرفر. */
-import { FaceLandmarker, FilesetResolver } from 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs';
+import { FaceLandmarker, FilesetResolver } from './vendor/mediapipe/vision_bundle.mjs';
 
 const video = document.getElementById('cam');
 const over = document.getElementById('over');
@@ -59,8 +59,8 @@ async function startCam() {
 }
 
 /* ---------- tracking ---------- */
-const CDN = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
-const MODEL = 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
+const CDN = './vendor/mediapipe/wasm';
+const MODEL = './vendor/mediapipe/face_landmarker.task';
 
 async function makeLandmarker(delegate) {
   const fileset = await FilesetResolver.forVisionTasks(CDN + '/wasm');
